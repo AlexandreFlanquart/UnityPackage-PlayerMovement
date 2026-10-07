@@ -1,3 +1,9 @@
+## [1.0.6] - 2026-10-07
+### Added
+- `IAController2D.startAtFirstPoint` (Path mode, off by default): the agent is teleported (`NavMeshAgent.Warp`) onto the first waypoint the first time it activates, then heads to the second one. Applied once per lifetime — re-enabling the component or `SetMovementEnabled(true)` never teleports again. Retried each frame until the NavMesh is loaded; gives up with a warning if the first waypoint is off-mesh.
+### Why
+- In Path mode the first destination is always waypoint 0: an agent placed elsewhere first walked to it before its loop began, a visible detour on scene load. Off by default so existing prefabs and other consumers keep their behaviour.
+
 ## [1.0.5] - 2026-08-22
 ### Changed
 - `ClickToMoveController2D` no longer raycasts against a `groundMask` layer to resolve a click. With an orthographic camera and a flat (z=0) world, the click's world position is read directly via `ScreenToWorldPoint` and handed straight to `NavMesh.SamplePosition` — the NavMesh alone decides what's reachable.

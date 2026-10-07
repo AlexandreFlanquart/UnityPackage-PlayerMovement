@@ -38,6 +38,9 @@ namespace MyUnityPackage.Controller
         [Tooltip("When using a path, defines how the agent moves through the points.")]
         [SerializeField] private PathMode pathMode = PathMode.Loop;
 
+        [Tooltip("Teleport the agent onto the first waypoint the first time it activates, instead of walking there from where it was placed. Applied once per lifetime: re-enabling or resuming movement does not teleport again.")]
+        [SerializeField] private bool startAtFirstPoint = false;
+
         [Header("Anti-Stuck")]
         [Tooltip("Randomize the NavMeshAgent avoidance priority on Awake so two agents never tie when avoiding each other (equal priorities can deadlock face-to-face agents). Disable if you assign explicit priorities.")]
         [SerializeField] private bool randomizeAvoidancePriority = true;
@@ -58,10 +61,14 @@ namespace MyUnityPackage.Controller
         // Actual speed (units/s) below which the agent counts as motionless for the stuck watchdog.
         private const float StuckMinSpeed = 0.05f;
 
+        // Max distance used to snap the first waypoint onto the NavMesh for the start teleport.
+        private const float StartWarpSampleRadius = 1f;
+
         private NavMeshAgent _agent;
 
         private bool _movementEnabled = true;  // when false, patrol is frozen (see IMovementControl)
         private bool _needsDestination;        // deferred: pick a destination once the agent is valid
+        private bool _pendingStartWarp;        // deferred: teleport onto the first waypoint once the NavMesh is available
         private float _waitTimer;      // time left before picking the next destination
         private bool _waiting;         // true when we reached a destination and are waiting
 
@@ -84,6 +91,9 @@ namespace MyUnityPackage.Controller
             // each other forever. Randomizing breaks the tie so one of them yields.
             if (randomizeAvoidancePriority)
                 _agent.avoidancePriority = Random.Range(AvoidancePriorityMin, AvoidancePriorityMax + 1);
+
+            // Set in Awake (not OnEnable) so the teleport happens once, never on re-enable.
+            _pendingStartWarp = startAtFirstPoint && nextPointMode == NextPointMode.Path;
         }
 
         private void OnEnable()
@@ -99,6 +109,10 @@ namespace MyUnityPackage.Controller
 
         private void Update()
         {
+            // Runs before the isOnNavMesh guard: Warp can also place an agent spawned off-mesh.
+            if (_pendingStartWarp)
+                TryWarpToFirstPoint();
+
             if (!_agent.isOnNavMesh)
                 return;
 
@@ -133,6 +147,39 @@ namespace MyUnityPackage.Controller
             }
 
             UpdateStuckWatchdog();
+        }
+
+        // Teleports the agent onto the first waypoint so the patrol starts there instead of
+        // walking to it. Retried each frame until the NavMesh is loaded.
+        private void TryWarpToFirstPoint()
+        {
+            if (points == null || points.Length == 0 || points[0] == null)
+            {
+                _pendingStartWarp = false;
+                MUPLogger.Warning("startAtFirstPoint is enabled but the first path point is missing; starting from the placed position.", this);
+                return;
+            }
+
+            if (!NavMesh.SamplePosition(points[0].position, out NavMeshHit hit, StartWarpSampleRadius, _agent.areaMask))
+            {
+                // Agent already on a NavMesh: the mesh is loaded, so the waypoint itself is off-mesh. Give up.
+                if (_agent.isOnNavMesh)
+                {
+                    _pendingStartWarp = false;
+                    MUPLogger.Warning($"First path point {points[0].name} is off the NavMesh; starting from the placed position.", this);
+                }
+                return;
+            }
+
+            if (!_agent.Warp(hit.position))
+                return;
+
+            _pendingStartWarp = false;
+            // The agent stands on point 0: the first destination becomes point 1.
+            _index = 0;
+            _dir = 1;
+            _lastPosition = transform.position;
+            MUPLogger.Info($"Teleported onto first path point {points[0].name}.", this);
         }
 
         bool HasReachedDestination(NavMeshAgent agent, float threshold)

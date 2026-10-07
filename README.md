@@ -107,6 +107,7 @@ Component-complete prefabs still need scene-level setup:
    `ClickToMoveController2D` reads the click's world position directly (orthographic camera, flat
    world) and hands it to `NavMesh.SamplePosition`; the baked NavMesh alone decides what's reachable.
 4. **Sbire1 - Path**: place waypoint Transforms and assign them to its `points` array.
+   Tick `startAtFirstPoint` to teleport the agent onto the first waypoint at start instead of walking there.
    **Sbire3 - RandomZone**: assign a `patrolZone` collider on the instance.
 
 ### Switching movement mode at runtime (`Player - Hybrid`)
