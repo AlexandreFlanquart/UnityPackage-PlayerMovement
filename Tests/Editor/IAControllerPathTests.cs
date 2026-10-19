@@ -67,13 +67,14 @@ namespace MyUnityPackage.Controller.EditorTests
         }
 
         [Test]
-        public void OutOfRangeIndex_IsClamped()
+        public void OutOfRangeIndex_RestartsAtZero()
         {
+            // Happens when the points array shrinks at runtime: both modes restart the path.
             int dir = 1;
             Assert.AreEqual(0, IAController2D.NextIndex(10, 3, IAController2D.PathMode.Loop, ref dir));
 
             dir = 1;
-            Assert.AreEqual(1, IAController2D.NextIndex(10, 3, IAController2D.PathMode.PingPong, ref dir));
+            Assert.AreEqual(0, IAController2D.NextIndex(10, 3, IAController2D.PathMode.PingPong, ref dir));
         }
     }
 }

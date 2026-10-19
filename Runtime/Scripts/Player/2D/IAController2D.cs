@@ -4,14 +4,24 @@ using UnityEngine.AI;
 
 namespace MyUnityPackage.Controller
 {
+    /// <summary>
+    /// 2D patrol AI on a <see cref="NavMeshAgent"/> (configured for 2D: no rotation, no up-axis update):
+    /// walks to random NavMesh points or through a waypoint path, waits at each target, and unsticks
+    /// itself when avoidance deadlocks it. For creatures that must ignore the NavMesh (flying, floating),
+    /// use <see cref="WaypointMover2D"/> or <see cref="SplineMover2D"/> instead.
+    /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(NavMeshAgent))]
     public sealed class IAController2D : MonoBehaviour, IMovementControl
     {
+        /// <summary>How the next destination is chosen.</summary>
         public enum NextPointMode { Random, Path }
+
+        /// <summary>How a waypoint path is chained (no Once: a patrol never ends).</summary>
         public enum PathMode { Loop, PingPong }
 
         [Header("Main")]
+        [Tooltip("Random: wander to random NavMesh points around the agent. Path: walk through the Points below.")]
         [SerializeField] private NextPointMode nextPointMode = NextPointMode.Random;
         [Tooltip("Optional collider restricting random patrol points. Assign a scene collider on the placed instance — a prefab asset cannot reference scene objects. Candidates are generated within the random radius around the agent, then rejected if outside this zone.")]
         [SerializeField] private Collider2D patrolZone;
@@ -22,8 +32,9 @@ namespace MyUnityPackage.Controller
         [SerializeField] private float waitMax = 1f;
 
         [Header("Random")]
-        // How far around the agent we try to pick a new random point
+        [Tooltip("Max distance from the agent of a random destination.")]
         [SerializeField, Min(0.1f)] private float randomRadiusMax = 6f;
+        [Tooltip("Min distance from the agent of a random destination (avoids tiny hops).")]
         [SerializeField, Min(0.1f)] private float randomRadiusMin = 1f;
 
         [Tooltip("Max distance allowed to \"snap\" the random candidate onto the NavMesh")]
@@ -33,6 +44,7 @@ namespace MyUnityPackage.Controller
         [SerializeField, Min(1)] private int tries = 100;
 
         [Header("Path")]
+        [Tooltip("Waypoints visited in order (Path mode). Empty slots are skipped.")]
         [SerializeField] private Transform[] points;
 
         [Tooltip("When using a path, defines how the agent moves through the points.")]
@@ -77,10 +89,12 @@ namespace MyUnityPackage.Controller
 
         private int _index = -1;       // current waypoint index
         private int _dir = 1;          // pingpong direction
+        private System.Predicate<int> _isValidPoint; // cached so path stepping does not allocate
 
         private void Awake()
         {
             _agent = GetComponent<NavMeshAgent>();
+            _isValidPoint = IsValidPoint;
 
             // 2D-friendly agent setup (often not exposed in Inspector)
             _agent.updateRotation = false;
@@ -149,24 +163,27 @@ namespace MyUnityPackage.Controller
             UpdateStuckWatchdog();
         }
 
-        // Teleports the agent onto the first waypoint so the patrol starts there instead of
-        // walking to it. Retried each frame until the NavMesh is loaded.
+        // Teleports the agent onto the first valid waypoint (empty slots skipped, like the path stepping)
+        // so the patrol starts there instead of walking to it. Retried each frame until the NavMesh is loaded.
         private void TryWarpToFirstPoint()
         {
-            if (points == null || points.Length == 0 || points[0] == null)
+            int dir = 1;
+            int first = points == null ? -1 : PathStepper.NextValidIndex(-1, points.Length, ToFollowMode(pathMode), ref dir, _isValidPoint);
+            if (first < 0)
             {
                 _pendingStartWarp = false;
-                MUPLogger.Warning("startAtFirstPoint is enabled but the first path point is missing; starting from the placed position.", this);
+                MUPLogger.Warning("startAtFirstPoint is enabled but no path point is assigned; starting from the placed position.", this);
                 return;
             }
 
-            if (!NavMesh.SamplePosition(points[0].position, out NavMeshHit hit, StartWarpSampleRadius, _agent.areaMask))
+            Transform firstPoint = points[first];
+            if (!NavMesh.SamplePosition(firstPoint.position, out NavMeshHit hit, StartWarpSampleRadius, _agent.areaMask))
             {
                 // Agent already on a NavMesh: the mesh is loaded, so the waypoint itself is off-mesh. Give up.
                 if (_agent.isOnNavMesh)
                 {
                     _pendingStartWarp = false;
-                    MUPLogger.Warning($"First path point {points[0].name} is off the NavMesh; starting from the placed position.", this);
+                    MUPLogger.Warning($"First path point {firstPoint.name} is off the NavMesh; starting from the placed position.", this);
                 }
                 return;
             }
@@ -175,11 +192,11 @@ namespace MyUnityPackage.Controller
                 return;
 
             _pendingStartWarp = false;
-            // The agent stands on point 0: the first destination becomes point 1.
-            _index = 0;
-            _dir = 1;
+            // The agent stands on the first valid point: the first destination becomes the next one.
+            _index = first;
+            _dir = dir;
             _lastPosition = transform.position;
-            MUPLogger.Info($"Teleported onto first path point {points[0].name}.", this);
+            MUPLogger.Info($"Teleported onto first path point {firstPoint.name}.", this);
         }
 
         bool HasReachedDestination(NavMeshAgent agent, float threshold)
@@ -267,20 +284,13 @@ namespace MyUnityPackage.Controller
                 return;
             }
 
-            _index = NextIndex(_index, points.Length, pathMode, ref _dir);
-
-            // Skip null entries (simple safety)
-            int safety = 0;
-            while (safety < points.Length && points[_index] == null)
-            {
-                _index = NextIndex(_index, points.Length, pathMode, ref _dir);
-                safety++;
-            }
-
-            if (points[_index] == null)
+            // Shared rules with the NavMesh-free movers: skips empty slots, and a ping-pong bounce on
+            // an empty end never targets the point the agent already stands on.
+            _index = PathStepper.NextValidIndex(_index, points.Length, ToFollowMode(pathMode), ref _dir, _isValidPoint);
+            if (_index < 0)
             {
                 _agent.ResetPath();
-                MUPLogger.Warning("All path points are null for IAController2D.");
+                MUPLogger.Warning("All path points are null for IAController2D.", this);
                 return;
             }
 
@@ -290,37 +300,17 @@ namespace MyUnityPackage.Controller
         }
 
         /// <summary>
-        /// Pure waypoint index stepper. <paramref name="pointCount"/> &lt;= 0 returns -1; a single
-        /// point always returns 0; out-of-range indices are clamped back into range. A seed of -1
-        /// yields the first waypoint (index 0) for both modes.
+        /// Pure waypoint index stepper, shared with the NavMesh-free movers (<see cref="PathStepper.NextIndex"/>).
+        /// <paramref name="pointCount"/> &lt;= 0 returns -1; a single point always returns 0; an
+        /// out-of-range index restarts at 0. A seed of -1 yields the first waypoint (index 0) for both modes.
         /// </summary>
-        internal static int NextIndex(int currentIndex, int pointCount, PathMode mode, ref int pingPongDirection)
-        {
-            if (pointCount <= 0)
-                return -1;
-            if (pointCount == 1)
-                return 0;
+        internal static int NextIndex(int currentIndex, int pointCount, PathMode mode, ref int pingPongDirection) =>
+            PathStepper.NextIndex(currentIndex, pointCount, ToFollowMode(mode), ref pingPongDirection);
 
-            if (mode == PathMode.PingPong)
-            {
-                int next = currentIndex + pingPongDirection;
-                if (next >= pointCount)
-                {
-                    next = pointCount - 2;
-                    pingPongDirection = -1;
-                }
-                else if (next < 0)
-                {
-                    next = 1;
-                    pingPongDirection = 1;
-                }
-                return next;
-            }
+        private static PathFollowMode ToFollowMode(PathMode mode) =>
+            mode == PathMode.PingPong ? PathFollowMode.PingPong : PathFollowMode.Loop;
 
-            // Loop
-            int incremented = currentIndex + 1;
-            return (incremented >= pointCount || incremented < 0) ? 0 : incremented;
-        }
+        private bool IsValidPoint(int index) => points[index] != null;
 
         internal enum StuckResolution { NotStuck, TreatAsArrived, Repath }
 

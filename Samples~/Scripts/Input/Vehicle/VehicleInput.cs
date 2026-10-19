@@ -1,7 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using MyUnityPackage.Controller;
-using MyUnityPackage.Controller;
 /*
 using PlayerInputManager = MyUnityPackage.Controller.PlayerInputManager;
 using System;

@@ -19,7 +19,8 @@ e.g. block movement during a dialogue — without knowing the concrete controlle
 reaching into its `Rigidbody2D` / `NavMeshAgent`.
 
 - **`IMovementControl`** (base, on `ClickToMoveController2D`, `PlayerController2D`,
-  `IAController2D`): `SetMovementEnabled(bool)`, `Stop()`, `MovementEnabled`, `IsMoving`.
+  `IAController2D`, `WaypointMover2D`, `SplineMover2D`): `SetMovementEnabled(bool)`, `Stop()`,
+  `MovementEnabled`, `IsMoving`.
 - **`IPlayerController2D : IMovementControl`** (on `ClickToMoveController2D`) adds the
   NavMesh commands `MoveTo`, `Warp`, `Pause`/`Resume`, and the `OnDestinationReached` event.
 
@@ -51,7 +52,7 @@ from input). If the main camera is created/replaced at runtime, call
 `ClickToMoveController2D.SetCamera(cam)` so clicks keep resolving.
 
 ## 2D movement samples
-One prefab per 2D movement type (under `Samples/Prefabs/`):
+One prefab per 2D movement type (under `Samples~/Prefabs/`):
 
 | Prefab | Movement | Notes |
 |---|---|---|
@@ -135,11 +136,98 @@ switcher.OnModeRefused += mode => { /* no NavMesh under the player */ };
 - Bound to **Space** by default (`toggleOnJump`) — that input is otherwise unused by both 2D
   controllers.
 
+### Moving without a NavMesh (flying creatures, ambient movers)
+Something that flies or floats must not be constrained by the NavMesh. Pick **one** mover per
+GameObject (all three implement `IMovementControl`):
+
+| Need | Component | Path | Requires |
+|---|---|---|---|
+| Walk on the ground, around obstacles | `IAController2D` | Transforms or random points, on the NavMesh | `NavMeshAgent` + baked NavMesh |
+| Straight lines, sharp corners | `WaypointMover2D` | `Transform[] points` | nothing |
+| Smooth curve (birds, fish, fly-bys) | `SplineMover2D` | a `SplineContainer` | Splines package |
+
+`WaypointMover2D` and `SplineMover2D` derive from **`PathMover2D`**: they move the transform
+directly at a constant **world speed** (`Speed`, units/s), ignore colliders, and share:
+- `FollowMode`: `Loop`, `PingPong`, or `Once` (stops on the end and raises `OnPathCompleted`).
+  On a spline, `Loop` is seamless only if the spline is **Closed**; an open path jumps back to its start.
+- `waitMin`/`waitMax`: random pause at every waypoint (`WaypointMover2D`) or at the path ends
+  (`SplineMover2D`).
+- `Velocity` (zero while waiting; the spline tangent × speed on a spline), `Restart()`, `IsWaiting`, `IsCompleted`;
+  `WaypointMover2D.OnWaypointReached(int)`.
+- `SetMovementEnabled(false)` freezes the mover in place, `true` resumes the current leg;
+  `Stop()` pauses it for its normal wait, like `IAController2D.Stop()`.
+
+Specific settings:
+- `WaypointMover2D.startAtFirstPoint` (on by default): teleport onto the first point at start
+  instead of travelling to it from the placed position.
+- `SplineMover2D.startOffset` (0..1 of the length) or `randomStartOffset` — the latter
+  desynchronizes several movers sharing one path. The position is evaluated **by arc length**, so
+  the speed stays even whatever the knot spacing. Unlike Unity's `SplineAnimate`, it never rotates
+  the moved transform.
+
+**Hierarchy** — the path must not move with the mover. The settings sit on the static root, which
+moves its `Body` child (the mover's `body` field; empty = the mover's own transform):
+```
+Bird (root, placed in the scene) ← SplineMover2D / WaypointMover2D (Body = Body)
+│                                  + SpriteFacing2D
+├── Body       ← the moved transform
+│   └── Visual ← SpriteRenderer + Animator
+└── Path       ← SplineContainer, or the waypoint Transforms (green circle markers)
+```
+Both movers log an error and stay still if their path is on the moved `Body` or below it.
+They also warn at start about a suspicious setup: empty waypoint slots (skipped), a single waypoint,
+a spline with no knot or a single knot, or a container with a non-uniform scale.
+
+**Sample**: `Samples~/Scenes/2D/Controller2DMoversScene` (no NavMesh) shows four prefabs:
+- Single-clip art — `Prefabs/2D/Bird - SplineLoop` (closed spline, `Loop`) and
+  `Prefabs/2D/Bird - WaypointPingPong` (4 waypoints, `PingPong`, random pauses). Their top-down bird
+  uses one flapping clip (`Animations/2D/BirdFlap`) and `SpriteFacing2D` in `RotateToHeading`
+  (`artForwardAngle` 220) with `randomizeAnimationStart` ticked.
+- 4-direction clips — `Prefabs/2D/PNJ - WaypointLoop` (rectangle patrol, `Loop`, pauses at the
+  corners) and `Prefabs/2D/PNJ - SplineLoop` (closed spline). They reuse the sbires' visual and
+  `PlayerAnimation2D` controller, driven by `PathMoverAnimator2D` (`Snap4`) on the root.
+
+The waypoint markers use the 2D Sprite package's *Circle*, an Editor asset: they show while
+debugging in the Editor and are dropped from builds.
+
+**Drawing a spline path**: on `Path`, *Add Component > Spline Container*, then edit the knots
+with the Spline tool in the Scene view (knots in **Auto** tangent mode give a smooth curve with
+no handle to tune). Tick **Closed** for a seamless loop. Avoid a non-uniform scale on the
+container. Assign it to `SplineMover2D.spline` (exposed in code as `SplineMover2D.Container`).
+
+#### Natural animation on a path
+- **Heading from the curve, not from frame deltas** — `SplineMover2D.Velocity` is the spline
+  tangent × speed: the heading turns smoothly along the curve, with no jitter from frame-time
+  variations.
+- **`SpriteFacing2D`** (on the root, or on the `Visual`) orients its `spriteRenderer` (empty = first
+  one on itself or its children). It suits art that has a **single looping clip** and no direction
+  blend tree:
+  - `FlipX` for side-view art (bird in profile, single-clip walker). Untick `artFacesRight` if the
+    source art faces left. The sprite only flips once the heading's horizontal share exceeds
+    `flipThreshold` (hysteresis): no flicker on near-vertical legs or at the top of a curve.
+  - `RotateToHeading` for top-down art (bird seen from above, fish, vehicle): turns the renderer's
+    transform toward the heading, capped by `turnSpeed` (°/s); `artForwardAngle` is the angle the art
+    points to (0 = right, 180 = left).
+  - The facing is kept while the mover waits. It runs in `LateUpdate`, after the movers.
+  - `randomizeAnimationStart`: starts the renderer's Animator at a random point of its clip (once,
+    at Start), so copies of one prefab do not flap in sync.
+  - It reads the `PathMover2D` on its GameObject, a parent or a child, and otherwise falls back to
+    the renderer's smoothed displacement: it also orients a single-clip NavMesh agent, a
+    `Rigidbody2D` player, or a sprite moved by `SplineAnimate`, a tween or a Timeline.
+- The flapping clip itself keeps its own rate: author it at its natural speed (no need to tie it
+  to the travel speed for a bird). Several birds on one path: tick `randomStartOffset`.
+
 ### Animation (4 / 8 directions)
 2D animators derive from **`DirectionalAnimator2D`**, which writes a facing direction to the
 `MoveX`/`MoveY` animator parameters and the raw speed to `Speed`:
 - `PlayerAnimator2D` reads the `Rigidbody2D` velocity (and drives `IsSprinting`/`IsCrouching`).
 - `IAAnimator2D` reads the `NavMeshAgent` desired velocity (used by the sbires and the click-to-move player).
+- `PathMoverAnimator2D` reads `PathMover2D.Velocity` (`WaypointMover2D`, `SplineMover2D`): a
+  character with direction clips on a NavMesh-free path. Speed drops to 0 during pauses, the
+  facing is kept.
+
+The `animator` field picks the Animator to drive (empty = the one on the component's GameObject,
+else the first in its children), so a `DirectionalAnimator2D` can sit on the prefab root.
 
 The `DirectionMode` field controls snapping: `Free` (no snapping), `Snap4` (cardinals) or
 `Snap8` (cardinals + diagonals). The sample blend trees use **2D Simple Directional** (the type
@@ -170,7 +258,7 @@ This package is consumed by git URL, so after pushing changes here:
 
 ## Input system
 The samples use Unity's **Input System** and include an input asset:
-- `Samples/Input/PlayerControls.inputactions`
+- `Samples~/Input/PlayerControls.inputactions`
 
 Click-to-move works with mouse, pen and **touch** (the `Click` action is bound to
 `<Mouse>/leftButton` and `<Touchscreen>/primaryTouch/tap`); the pointer position is read from
@@ -187,6 +275,7 @@ Resolved automatically from the Unity registry (declared in `dependencies`):
 - **Cinemachine** `3.1.4`
 - **AI Navigation** (`com.unity.ai.navigation`) `2.0.12` — NavMesh baking for the 2D/3D AI samples.
 - **Input System** (`com.unity.inputsystem`) `1.19.0` — used by the sample input scripts.
+- **Splines** (`com.unity.splines`) `2.8.4` — paths of `SplineMover2D`.
 
 Must be installed manually (distributed by **git URL**, so UPM cannot resolve them automatically):
 - **UnityPackage-Toolkit** (`com.myunitypackage.toolkit`) — the runtime uses `MUPLogger`.

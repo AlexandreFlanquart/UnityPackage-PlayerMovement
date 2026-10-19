@@ -1,3 +1,4 @@
+using MyUnityPackage.Toolkit;
 using UnityEngine;
 
 namespace MyUnityPackage.Controller
@@ -6,11 +7,14 @@ namespace MyUnityPackage.Controller
     /// Base class that drives a 2D <see cref="UnityEngine.Animator"/> from a velocity source.
     /// It writes a (optionally snapped) facing direction to the MoveX/MoveY parameters and the
     /// raw speed to the Speed parameter. Concrete subclasses only provide the velocity source
-    /// (Rigidbody2D, NavMeshAgent, ...). Animator parameter names are hashed in <see cref="Awake"/>.
+    /// (Rigidbody2D, NavMeshAgent, path mover...). Animator parameter names are hashed in <see cref="Awake"/>.
+    /// The Animator may sit on this GameObject or on a child, so the component can live on a prefab root.
     /// </summary>
-    [RequireComponent(typeof(Animator))]
     public abstract class DirectionalAnimator2D : MonoBehaviour
     {
+        [Tooltip("Animator to drive. Empty = the Animator on this GameObject, else the first one in its children (e.g. a 'Visual' child when this component sits on the prefab root).")]
+        [SerializeField] private Animator animator;
+
         [Header("Animator parameter names")]
         [SerializeField] private string moveXParam = "MoveX";
         [SerializeField] private string moveYParam = "MoveY";
@@ -23,7 +27,6 @@ namespace MyUnityPackage.Controller
         /// <summary>Speed above which the facing direction is refreshed from the velocity.</summary>
         protected const float SpeedEpsilon = 0.01f;
 
-        private Animator animator;
         private int moveXHash;
         private int moveYHash;
         private int speedHash;
@@ -47,7 +50,11 @@ namespace MyUnityPackage.Controller
         /// <summary>Resolves the Animator and caches parameter hashes. Override to add subclass setup (call base first).</summary>
         protected virtual void Awake()
         {
-            animator = GetComponent<Animator>();
+            if (animator == null)
+                animator = GetComponentInChildren<Animator>();
+            if (animator == null)
+                MUPLogger.Warning($"{GetType().Name} on {name} found no Animator on itself or its children; it will do nothing.", this);
+
             moveXHash = UnityEngine.Animator.StringToHash(moveXParam);
             moveYHash = UnityEngine.Animator.StringToHash(moveYParam);
             speedHash = UnityEngine.Animator.StringToHash(speedParam);
@@ -62,6 +69,9 @@ namespace MyUnityPackage.Controller
         /// <summary>Reads the velocity, updates facing/speed parameters, then applies extra parameters.</summary>
         protected virtual void Update()
         {
+            if (animator == null)
+                return;
+
             Vector2 velocity = ReadVelocity();
             float speed = velocity.magnitude;
 

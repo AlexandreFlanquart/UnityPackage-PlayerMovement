@@ -1,6 +1,6 @@
 {
   "name": "com.myunitypackage.controller",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "displayName": "UnityPackage - Controller ",
   "description": "Package with premade script for Character Controller",
   "unity": "6000.0",
@@ -9,6 +9,7 @@
     "com.unity.cinemachine" : "3.1.4",
     "com.unity.ai.navigation" : "2.0.12",
     "com.unity.inputsystem" : "1.19.0",
+    "com.unity.splines" : "2.8.4",
     "com.myunitypackage.toolkit" : "1.0.6"
   },
   "author": {

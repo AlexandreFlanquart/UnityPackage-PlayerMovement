@@ -1,3 +1,23 @@
+## [1.0.7] - 2026-10-19
+### Added
+- NavMesh-free path movers deriving from the new `PathMover2D` base: `WaypointMover2D` (straight lines through `Transform` waypoints) and `SplineMover2D` (Unity Splines curve, evaluated by arc length for an even speed). Constant world speed, `Loop`/`PingPong`/`Once` (`PathFollowMode`), random pause at stops, `OnPathCompleted`, `WaypointMover2D.OnWaypointReached`, `Restart()`, `IMovementControl`. The moved transform is the `body` field (empty = the mover itself), so the mover and its settings can sit on the prefab root while the path stays a static sibling of `Body`. Both refuse a path parented under the moved transform.
+- `PathMover2D.Velocity`: zero while waiting, the spline tangent × speed for `SplineMover2D`.
+- `PathMover2D.minStopPause` (1 s by default): `Stop()` holds the mover for its normal pause, never shorter than this, so it halts even with no wait configured. `OnWaypointReached` handlers may call `Restart()`, `Stop()` or `SetMovementEnabled(false)`: the current step no longer overwrites them.
+- `SpriteFacing2D`: orients single-clip art toward its heading — `FlipX` with hysteresis (`flipThreshold`, `artFacesRight`) or `RotateToHeading` (`artForwardAngle`, `turnSpeed`). Keeps the facing while waiting. Reads the `PathMover2D` velocity, or the renderer's smoothed displacement without a mover (NavMesh agents, `Rigidbody2D` players, tweens). Orients its `spriteRenderer` (searched in children too), so it can sit on the prefab root. `randomizeAnimationStart` starts the renderer's Animator at a random point of its clip, so copies of one prefab do not animate in sync.
+- `PathMoverAnimator2D`: `DirectionalAnimator2D` fed by `PathMover2D.Velocity`, for characters with 4/8-direction clips on a NavMesh-free path.
+- `DirectionalAnimator2D.animator` field (empty = the Animator on this GameObject or its children), so the animators can sit on a prefab root. The base no longer requires an Animator on its own GameObject; `PlayerAnimator2D` and `IAAnimator2D` still do.
+- Edit-mode tests for the path stepping rules (`PathStepperTests`) and the flip hysteresis (`SpriteFacingTests`).
+- `com.unity.splines` 2.8.4 dependency.
+- Setup warnings at start: empty waypoint slots, single waypoint, spline with no or one knot, non-uniform container scale. A waypoint destroyed at runtime is skipped with a warning.
+- Sample `Controller2DMoversScene` (no NavMesh) with the `Bird - SplineLoop` and `Bird - WaypointPingPong` prefabs, the `BirdFlap` clip and the top-down bird sheet, plus the `PNJ - WaypointLoop` and `PNJ - SplineLoop` prefabs (4-direction character, `PathMoverAnimator2D`). Waypoints carry a green circle marker for debugging.
+### Changed
+- `IAController2D` steps its waypoints with the shared `PathStepper` rules: a ping-pong over empty slots no longer targets the same point twice nor gives up early, and an out-of-range index now restarts the path at 0 in both modes (PingPong used to resume at 1). Tooltips and a class summary added.
+- `Controllre2DIAScene` renamed `Controller2DIAScene`. Samples stay in `Samples~` (imported on demand through the Package Manager).
+- `IAController2D.startAtFirstPoint` warps onto the first valid waypoint (empty slots skipped), like the path stepping.
+- `SpriteFacing2D` with an empty `spriteRenderer` looks under the mover's `Body` before the other children (waypoint markers are SpriteRenderers too). Its displacement fallback ignores teleports (warp, respawn) instead of facing them for a few frames.
+### Why
+- Flying or floating creatures (birds) were set up as NavMesh patrol agents, so their flight was clamped to the walkable area. The new movers follow a path directly, and the facing component gives single-clip art a natural orientation without a direction blend tree.
+
 ## [1.0.6] - 2026-10-07
 ### Added
 - `IAController2D.startAtFirstPoint` (Path mode, off by default): the agent is teleported (`NavMeshAgent.Warp`) onto the first waypoint the first time it activates, then heads to the second one. Applied once per lifetime — re-enabling the component or `SetMovementEnabled(true)` never teleports again. Retried each frame until the NavMesh is loaded; gives up with a warning if the first waypoint is off-mesh.
