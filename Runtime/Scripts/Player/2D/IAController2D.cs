@@ -312,6 +312,41 @@ namespace MyUnityPackage.Controller
 
         private bool IsValidPoint(int index) => points[index] != null;
 
+#if UNITY_EDITOR
+        private const float GizmoPointRadius = 0.2f;
+
+        // Draws the waypoint path (Path mode): numbered points, segments, and the closing leg in Loop.
+        private void OnDrawGizmosSelected()
+        {
+            if (nextPointMode != NextPointMode.Path || points == null)
+                return;
+
+            Transform first = null;
+            Transform previous = null;
+            for (int i = 0; i < points.Length; i++)
+            {
+                Transform point = points[i];
+                if (point == null)
+                    continue;
+
+                Gizmos.color = Color.yellow;
+                Gizmos.DrawSphere(point.position, GizmoPointRadius);
+                UnityEditor.Handles.Label(point.position + Vector3.up * GizmoPointRadius, i.ToString());
+
+                Gizmos.color = Color.cyan;
+                if (previous != null)
+                    Gizmos.DrawLine(previous.position, point.position);
+
+                if (first == null)
+                    first = point;
+                previous = point;
+            }
+
+            if (pathMode == PathMode.Loop && first != null && previous != first)
+                Gizmos.DrawLine(previous.position, first.position);
+        }
+#endif
+
         internal enum StuckResolution { NotStuck, TreatAsArrived, Repath }
 
         /// <summary>
