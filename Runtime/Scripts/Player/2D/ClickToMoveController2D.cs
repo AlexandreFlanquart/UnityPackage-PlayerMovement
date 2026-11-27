@@ -21,6 +21,9 @@ namespace MyUnityPackage.Controller
         [SerializeField] private float sampleRadius = 1.0f;
         [Tooltip("Optional: raised (in addition to the C# event) when a path completes naturally")]
         [SerializeField] private UnityEvent onDestinationReachedEvent;
+        [Tooltip("Ignores clicks caught by UI (buttons, panels, the tutorial's dim layer) so they never move the player. " +
+                 "World objects reached through a Physics2DRaycaster do not block.")]
+        [SerializeField] private bool ignoreClicksOverUI = true;
 
         // Squared velocity below which the agent is considered idle (~0.01 units/s).
         private const float MovingEpsilonSqr = 0.0001f;
@@ -95,6 +98,9 @@ namespace MyUnityPackage.Controller
                 return;
 
             if (agent == null || !agent.isOnNavMesh)
+                return;
+
+            if (ignoreClicksOverUI && UIPointer.IsOverUI(screenPos))
                 return;
 
             // Orthographic camera + flat world (z=0): the point under the click is a direct read,

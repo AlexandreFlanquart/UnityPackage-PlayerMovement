@@ -1,3 +1,12 @@
+## [Unreleased]
+### Added
+- `ClickToMoveController2D.ignoreClicksOverUI` (on by default): a click caught by UI (button, panel, the tutorial's dim layer) no longer moves the player. Uses the Toolkit's `UIPointer.IsOverUI`; world objects reached through a `Physics2DRaycaster` do not block.
+- Sample `Controller2DIAScene`: a two-step gameplay tutorial (Toolkit `TutorialCanvas`) on the isometric map — "tap the map to move" with the tapping hand in front of the player, then a highlighted `Chest` to tap — plus the `EventSystem` the scene lacked.
+### Changed
+- Requires the Toolkit version that ships `UIPointer`.
+### Why
+- The click input reads the Input System directly and ignored the UI, so tapping a button also moved the player and a tutorial's dim layer could not freeze it.
+
 ## [1.0.7] - 2026-10-19
 ### Added
 - NavMesh-free path movers deriving from the new `PathMover2D` base: `WaypointMover2D` (straight lines through `Transform` waypoints) and `SplineMover2D` (Unity Splines curve, evaluated by arc length for an even speed). Constant world speed, `Loop`/`PingPong`/`Once` (`PathFollowMode`), random pause at stops, `OnPathCompleted`, `WaypointMover2D.OnWaypointReached`, `Restart()`, `IMovementControl`. The moved transform is the `body` field (empty = the mover itself), so the mover and its settings can sit on the prefab root while the path stays a static sibling of `Body`. Both refuse a path parented under the moved transform.
