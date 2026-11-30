@@ -71,6 +71,20 @@ namespace MyUnityPackage.Controller.EditorTests
         }
 
         [Test]
+        public void IAController3D_ImplementsMovementControl_TogglesEnabled()
+        {
+            _go = new GameObject("ia3d");
+            IMovementControl controller = _go.AddComponent<IAController3D>();
+
+            Assert.IsNotNull(_go.GetComponent<UnityEngine.AI.NavMeshAgent>(), "the base class requires a NavMeshAgent");
+            Assert.IsTrue(controller.MovementEnabled);
+
+            controller.SetMovementEnabled(false);
+            Assert.IsFalse(controller.MovementEnabled);
+            Assert.DoesNotThrow(() => controller.Stop());
+        }
+
+        [Test]
         public void PlayerController3D_ImplementsMovementControl_TogglesAndIsSafeBeforeAwake()
         {
             _go = new GameObject("player3d");

@@ -1,21 +1,25 @@
-## [Unreleased]
-### Changed
-- Samples: `Controllre3DIAScene` renamed `Controller3DIAScene`, and the NavMesh data folder `Controllre2DIAScene/` renamed `Controller2DIAScene/` (GUIDs kept, the scenes still reference their NavMesh).
-### Removed
-- Console noise: `PlayerAnimation` no longer logs on every state change, and the sample `PlayerMovementInput` no longer logs every click.
-
 ## [1.0.8] - 2026-11-30
 ### Added
 - `ClickToMoveController2D.ignoreClicksOverUI` (on by default): a click caught by UI (button, panel, the tutorial's dim layer) no longer moves the player. Uses the Toolkit's `UIPointer.IsOverUI`; world objects reached through a `Physics2DRaycaster` do not block.
+- `ClickToMoveController2D` options, all off by default: `destinationMarkerPrefab` (marker at the clicked destination, hidden on arrival, stop, freeze, warp or code-driven `MoveTo`), `followPointerWhileHeld` + `holdRepathInterval` (hold to move: the destination follows the held pointer; only a press that was a valid move starts it) and `startWithMovementDisabled` (starts frozen until `SetMovementEnabled(true)`).
+- `IPlayerMovement.OnClickHeld(Vector2)`: raised every frame while the click stays down. Default empty implementation, so existing inputs keep compiling. The sample `PlayerMovementInput` raises it.
 - The 3D `PlayerController` implements `IMovementControl`, like every 2D mover: while disabled, movement and jump input are ignored and the lateral speed drops to zero; gravity still applies, the camera look stays active, and a key held through the freeze works again once re-enabled. `PlayerAnimation` follows the same gate, so a frozen player no longer walks in place.
-- Edit-mode test for the 3D `PlayerController` control gate (`MovementControlTests`).
-- Sample `Controller2DTutorialScene`: the isometric map and the click-to-move player with a one-step movement tutorial (Toolkit `TutorialCanvas`): "tap the map to move", the tapping hand in front of the player, no dim layer. It reuses the isometric NavMesh baked for `Controller2DIAScene` (`Controllre2DIAScene/NavMesh-NavMesh 3`).
+- `IAController3D`: 3D patrol AI (random points on the ground or a waypoint path, waits, anti-stuck, `IMovementControl`); the agent turns toward where it goes and the optional `patrolZone` is a 3D `Collider`.
+- Edit-mode tests for the 3D `PlayerController` and `IAController3D` control gates (`MovementControlTests`).
+- Sample `Controller2DTutorialScene`: the isometric map and the click-to-move player with a one-step movement tutorial (Toolkit `TutorialCanvas`): "tap the map to move", the tapping hand in front of the player, no dim layer. It reuses the isometric NavMesh baked for `Controller2DIAScene` (`Controller2DIAScene/NavMesh-NavMesh 3`).
+- Sample `Controller3DIAScene` (was an empty draft): baked NavMesh, two walls, an agent looping through 4 waypoints and one wandering inside a trigger zone; prefabs `Prefabs/3D/Sbire3D - Path` and `Sbire3D - Random`.
+- Sample `Prefabs/2D/DestinationMarker` (generated ring sprite, pulse loop); the `Player - ClickToMove` prefab enables the marker and the hold.
 ### Changed
 - ⚠️ Click-to-move now ignores taps over UI by default (`ignoreClicksOverUI`). Untick it if a transparent full-screen UI with Raycast Target must let taps through to the map.
+- The patrol logic of `IAController2D` moved, unchanged, into the new abstract base `IAController` shared with `IAController3D`. `IAController2D` keeps its public API, script GUID and serialized data (field names unchanged; `IAController2D.PathMode` / `NextPointMode` still resolve).
 - Requires `com.myunitypackage.toolkit` 1.0.11 (`UIPointer`).
 - `package.json`: clearer description, trailing space removed from the display name, stale `_fingerprint` field removed.
+- Samples: `Controllre3DIAScene` renamed `Controller3DIAScene`, and the NavMesh data folder `Controllre2DIAScene/` renamed `Controller2DIAScene/` (GUIDs kept, the scenes still reference their NavMesh).
+### Removed
+- Console noise: `PlayerAnimation` no longer logs on every state change, and the sample `PlayerMovementInput` no longer logs every click.
 ### Fixed
 - 3D `PlayerController`: the lateral movement check read the vertical velocity instead of the forward one, so moving straight forward or backward was not detected (it drove the Walk/Run/Idle state and now `IsMoving`).
+- 3D samples: the `FirstPersonController`, `ThirdPersonController` and `SwitchFiristToThirdPersonController` prefabs had a missing script since `PlayerController.cs.meta` got a new GUID in the NavMesh / 2D AI update (commit `849283d`). They point to the current `PlayerController` again, with their settings unchanged; `ControllerScene` plays again.
 ### Why
 - The click input reads the Input System directly and ignored the UI, so tapping a button also moved the player and a tutorial's dim layer could not freeze it. The 3D player was the only controller that game code could not freeze generically.
 

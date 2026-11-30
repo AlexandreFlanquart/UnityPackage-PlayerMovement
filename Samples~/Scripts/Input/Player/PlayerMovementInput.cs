@@ -27,8 +27,10 @@ namespace MyUnityPackage.ControllerSample
         public event Action OnSprintCanceled;
         
         public event Action<Vector2> OnClickPressed;
+        public event Action<Vector2> OnClickHeld;
 
         private PlayerControls _playerControls;
+        private bool _clickHeld;   // the press that raised OnClickPressed is still down
 
         private void OnEnable()
         {
@@ -132,7 +134,24 @@ namespace MyUnityPackage.ControllerSample
                 return;
             }
 
+            _clickHeld = true;
             OnClickPressed?.Invoke(pointer.position.ReadValue());
+        }
+
+        // Hold-to-move: report the pointer every frame until the press is released.
+        private void Update()
+        {
+            if (!_clickHeld)
+                return;
+
+            Pointer pointer = Pointer.current;
+            if (pointer == null || !pointer.press.isPressed)
+            {
+                _clickHeld = false;
+                return;
+            }
+
+            OnClickHeld?.Invoke(pointer.position.ReadValue());
         }
     }
 }

@@ -19,7 +19,7 @@ e.g. block movement during a dialogue — without knowing the concrete controlle
 reaching into its `Rigidbody2D` / `NavMeshAgent`.
 
 - **`IMovementControl`** (base, on the 3D `PlayerController`, `ClickToMoveController2D`, `PlayerController2D`,
-  `IAController2D`, `WaypointMover2D`, `SplineMover2D`): `SetMovementEnabled(bool)`, `Stop()`,
+  `IAController2D`, `IAController3D`, `WaypointMover2D`, `SplineMover2D`): `SetMovementEnabled(bool)`, `Stop()`,
   `MovementEnabled`, `IsMoving`. On the 3D `PlayerController`, a frozen player ignores movement and jump
   (gravity still applies, the camera look stays active) and its `PlayerAnimation` stops walking in place.
 - **`IPlayerController2D : IMovementControl`** (on `ClickToMoveController2D`) adds the
@@ -51,6 +51,17 @@ the last clicked point); `SetMovementEnabled(true)` restores it. All calls are i
 Disabling the component with `enabled = false` keeps its previous behaviour (unsubscribes
 from input). If the main camera is created/replaced at runtime, call
 `ClickToMoveController2D.SetCamera(cam)` so clicks keep resolving.
+
+## 3D AI patrol
+`IAController3D` is the 3D counterpart of `IAController2D`: same patrol logic (shared base `IAController`:
+`Random` or `Path` with `Loop`/`PingPong`, waits, `startAtFirstPoint`, anti-stuck watchdog, `IMovementControl`),
+but the agent turns toward where it goes, random points are drawn on the ground (XZ plane) and the optional
+`patrolZone` is a 3D `Collider` (Box, Sphere, Capsule or convex Mesh, typically a trigger).
+
+Setup: bake a `NavMeshSurface` (on an **unscaled** GameObject) for the same agent type as the `NavMeshAgent`, then
+add `IAController3D` (it brings the `NavMeshAgent`). Sample `Samples~/Scenes/3D/Controller3DIAScene`: two walls, an
+orange agent looping through 4 waypoints (green discs) and a blue one wandering inside a trigger zone; prefabs
+`Prefabs/3D/Sbire3D - Path` and `Sbire3D - Random` (assign `points` / `patrolZone` on the scene instance).
 
 ## 2D movement samples
 One prefab per 2D movement type (under `Samples~/Prefabs/`):
@@ -113,6 +124,18 @@ Component-complete prefabs still need scene-level setup:
    through a `Physics2DRaycaster` do not block). Untick it only if your UI must let clicks through to the map.
    **Sample**: `Samples~/Scenes/2D/Controller2DTutorialScene` adds a Toolkit movement tutorial ("tap the
    map to move", tapping hand in front of the player) on top of the click-to-move player.
+
+   `ClickToMoveController2D` options (all off by default; the sample `Player - ClickToMove` enables the
+   marker and the hold):
+
+   | Field | Effect |
+   |---|---|
+   | `destinationMarkerPrefab` | Shown at the destination of each player click, hidden on arrival, `Stop`, freeze, `Warp` or a `MoveTo` by code. Instantiated once, outside the player's hierarchy. Sample: `Prefabs/2D/DestinationMarker` (pulsing ring). |
+   | `followPointerWhileHeld` | Hold to move: while the click/touch stays down, the destination follows the pointer every `holdRepathInterval` seconds. Only a press that was a valid move starts it (not one on UI or off the NavMesh). Needs an input that raises `IPlayerMovement.OnClickHeld`. |
+   | `startWithMovementDisabled` | Starts frozen: clicks are ignored until `SetMovementEnabled(true)` (e.g. once an intro or a tutorial shows). |
+
+   `IPlayerMovement.OnClickHeld` has an empty default implementation: a custom input that does not raise
+   it still compiles, it just does not support holding.
 4. **Sbire1 - Path**: place waypoint Transforms and assign them to its `points` array.
    Tick `startAtFirstPoint` to teleport the agent onto the first waypoint at start instead of walking there.
    **Sbire3 - RandomZone**: assign a `patrolZone` collider on the instance.

@@ -109,14 +109,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b9d7df7d14a87c4468abaf5414c95255, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  groundMask:
-    serializedVersion: 2
-    m_Bits: 512
   sampleRadius: 5
-  rayDistance: 100
   onDestinationReachedEvent:
     m_PersistentCalls:
       m_Calls: []
+  ignoreClicksOverUI: 1
+  startWithMovementDisabled: 0
+  followPointerWhileHeld: 1
+  holdRepathInterval: 0.15
+  destinationMarkerPrefab: {fileID: 4228978654703816692, guid: 60081576493553944af9b50f0fc84ba9, type: 3}
 --- !u!114 &6626975324530976059
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -283,6 +284,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3f7e1a4c8b2d6e9f0a5c7b3d1e8f2a6c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  animator: {fileID: 0}
   moveXParam: MoveX
   moveYParam: MoveY
   speedParam: Speed

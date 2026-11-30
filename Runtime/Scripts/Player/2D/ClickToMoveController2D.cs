@@ -25,15 +25,30 @@ namespace MyUnityPackage.Controller
                  "World objects reached through a Physics2DRaycaster do not block.")]
         [SerializeField] private bool ignoreClicksOverUI = true;
 
+        [Header("Options")]
+        [Tooltip("Starts frozen: clicks are ignored until SetMovementEnabled(true) is called (e.g. once an intro or a tutorial shows).")]
+        [SerializeField] private bool startWithMovementDisabled;
+        [Tooltip("Hold to move: while the click/touch stays down, the destination follows the pointer. Needs an input that raises " +
+                 "IPlayerMovement.OnClickHeld (the sample's PlayerMovementInput does). Only a press that was a valid move starts it.")]
+        [SerializeField] private bool followPointerWhileHeld;
+        [Tooltip("Hold to move: minimum time between two destination updates, in seconds (avoids repathing every frame).")]
+        [SerializeField, Min(0.02f)] private float holdRepathInterval = 0.15f;
+        [Tooltip("Optional marker prefab shown at the destination of each player click, hidden on arrival, stop or freeze. " +
+                 "Instantiated once at start, outside the player's hierarchy so it does not follow the player.")]
+        [SerializeField] private GameObject destinationMarkerPrefab;
+
         // Squared velocity below which the agent is considered idle (~0.01 units/s).
         private const float MovingEpsilonSqr = 0.0001f;
 
         private IPlayerMovement input;
         private NavMeshAgent agent;
         private Camera mainCamera;
+        private GameObject destinationMarker;
 
         private bool movementEnabled = true;
         private bool hasActiveDestination;
+        private bool holdActive;        // the current press was a valid move: holding it keeps steering
+        private float nextHoldRepathTime;
 
         /// <inheritdoc />
         public bool MovementEnabled => movementEnabled;
@@ -54,6 +69,22 @@ namespace MyUnityPackage.Controller
             agent.updateRotation = false;
             agent.updateUpAxis = false;
             agent.angularSpeed = 0f;
+
+            movementEnabled = !startWithMovementDisabled;
+
+            if (destinationMarkerPrefab != null)
+            {
+                // Not parented to the player: the marker stays where the player clicked.
+                destinationMarker = Instantiate(destinationMarkerPrefab);
+                destinationMarker.name = $"{destinationMarkerPrefab.name} ({name})";
+                destinationMarker.SetActive(false);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (destinationMarker != null)
+                Destroy(destinationMarker);
         }
 
         private void OnEnable()
@@ -66,13 +97,18 @@ namespace MyUnityPackage.Controller
 
             // Subscribe to click input events
             input.OnClickPressed += handleClickInput;
+            input.OnClickHeld += handleClickHeld;
         }
 
         void OnDisable()
         {
+            HideMarker();
+            holdActive = false;
+
             if (input == null) return;
 
             input.OnClickPressed -= handleClickInput;
+            input.OnClickHeld -= handleClickHeld;
         }
 
         private void Update()
@@ -86,6 +122,7 @@ namespace MyUnityPackage.Controller
                 && agent.velocity.sqrMagnitude <= MovingEpsilonSqr)
             {
                 hasActiveDestination = false;
+                HideMarker();
                 OnDestinationReached?.Invoke();
                 onDestinationReachedEvent?.Invoke();
             }
@@ -93,15 +130,33 @@ namespace MyUnityPackage.Controller
 
         private void handleClickInput(Vector2 screenPos)
         {
+            // A new press decides whether holding it will keep steering.
+            holdActive = TryMoveToScreenPoint(screenPos);
+            nextHoldRepathTime = Time.time + holdRepathInterval;
+        }
+
+        private void handleClickHeld(Vector2 screenPos)
+        {
+            if (!followPointerWhileHeld || !holdActive || Time.time < nextHoldRepathTime)
+                return;
+
+            nextHoldRepathTime = Time.time + holdRepathInterval;
+            // A held pointer over UI or off the NavMesh skips this update but keeps the hold.
+            TryMoveToScreenPoint(screenPos);
+        }
+
+        // Click/hold to destination. False when the click is ignored (frozen, over UI, off the NavMesh).
+        private bool TryMoveToScreenPoint(Vector2 screenPos)
+        {
             // Ignore click input while movement is disabled (e.g. during a dialogue).
             if (!movementEnabled || !EnsureCamera())
-                return;
+                return false;
 
             if (agent == null || !agent.isOnNavMesh)
-                return;
+                return false;
 
             if (ignoreClicksOverUI && UIPointer.IsOverUI(screenPos))
-                return;
+                return false;
 
             // Orthographic camera + flat world (z=0): the point under the click is a direct read,
             // no physics involved. The NavMesh alone decides what's reachable.
@@ -109,12 +164,29 @@ namespace MyUnityPackage.Controller
             world.z = 0f;
 
             // Snap the point onto the NavMesh and move the agent
-            if (NavMesh.SamplePosition(world, out NavMeshHit navHit, sampleRadius, agent.areaMask))
-            {
-                agent.isStopped = false;
-                agent.SetDestination(navHit.position);
-                hasActiveDestination = true;
-            }
+            if (!NavMesh.SamplePosition(world, out NavMeshHit navHit, sampleRadius, agent.areaMask))
+                return false;
+
+            agent.isStopped = false;
+            agent.SetDestination(navHit.position);
+            hasActiveDestination = true;
+            ShowMarker(navHit.position);
+            return true;
+        }
+
+        private void ShowMarker(Vector3 position)
+        {
+            if (destinationMarker == null)
+                return;
+
+            destinationMarker.transform.position = position;
+            destinationMarker.SetActive(true);
+        }
+
+        private void HideMarker()
+        {
+            if (destinationMarker != null)
+                destinationMarker.SetActive(false);
         }
 
         /// <summary>
@@ -156,6 +228,8 @@ namespace MyUnityPackage.Controller
         public void Stop()
         {
             hasActiveDestination = false;
+            holdActive = false;
+            HideMarker();
 
             if (agent == null || !agent.isOnNavMesh)
                 return;
@@ -175,6 +249,9 @@ namespace MyUnityPackage.Controller
                 agent.isStopped = false;
                 agent.SetDestination(navHit.position);
                 hasActiveDestination = true;
+                // A destination set by code replaces the player's: its marker and hold no longer apply.
+                holdActive = false;
+                HideMarker();
             }
         }
 
@@ -186,6 +263,8 @@ namespace MyUnityPackage.Controller
 
             // The teleport cancels any active path without firing OnDestinationReached.
             hasActiveDestination = false;
+            holdActive = false;
+            HideMarker();
 
             // Snap onto the NavMesh when possible so the agent stays valid after teleport.
             Vector3 target = NavMesh.SamplePosition(worldPosition, out NavMeshHit navHit, sampleRadius, agent.areaMask)

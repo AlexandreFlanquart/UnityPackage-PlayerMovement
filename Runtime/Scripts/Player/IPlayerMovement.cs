@@ -25,6 +25,13 @@ namespace MyUnityPackage.Controller
 
         // Click event (for click-to-move systems)
         public event Action<Vector2> OnClickPressed;
+
+        /// <summary>
+        /// Raised every frame while the click/touch that raised <see cref="OnClickPressed"/> stays down, with the
+        /// current screen position (hold-to-move). Optional: the default implementation never raises it, so
+        /// existing inputs keep compiling and simply do not support holding.
+        /// </summary>
+        public event Action<Vector2> OnClickHeld { add { } remove { } }
     }
 
 }
