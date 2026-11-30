@@ -70,6 +70,24 @@ namespace MyUnityPackage.Controller.EditorTests
             Assert.DoesNotThrow(() => controller.Stop());
         }
 
+        [Test]
+        public void PlayerController3D_ImplementsMovementControl_TogglesAndIsSafeBeforeAwake()
+        {
+            _go = new GameObject("player3d");
+            IMovementControl controller = _go.AddComponent<PlayerController>();
+
+            Assert.IsTrue(controller.MovementEnabled);
+            Assert.IsFalse(controller.IsMoving); // no CharacterController cached before Awake
+
+            controller.SetMovementEnabled(false);
+            Assert.IsFalse(controller.MovementEnabled);
+            Assert.DoesNotThrow(() => controller.SetMovementEnabled(false));
+            Assert.DoesNotThrow(() => controller.Stop());
+
+            controller.SetMovementEnabled(true);
+            Assert.IsTrue(controller.MovementEnabled);
+        }
+
         // Note: PlayerController2D is intentionally not constructed here. Its
         // [RequireComponent(typeof(IPlayerMovement))] makes AddComponent fail in edit mode
         // (Unity cannot add an interface), which is a harness limitation, not a runtime issue.

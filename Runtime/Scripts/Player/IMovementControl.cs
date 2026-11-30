@@ -2,7 +2,8 @@ namespace MyUnityPackage.Controller
 {
     /// <summary>
     /// Minimal runtime control contract shared by every player/agent controller in the
-    /// package (2D click-to-move, 2D Rigidbody player, 2D NavMesh AI). Lets game code
+    /// package (3D CharacterController player, 2D click-to-move, 2D Rigidbody player, 2D NavMesh AI,
+    /// 2D path movers). Lets game code
     /// freeze/restore a mover — e.g. to block movement during a dialogue — without knowing
     /// the concrete controller or reaching into its Rigidbody/NavMeshAgent.
     /// Resolve it with <c>GetComponent&lt;IMovementControl&gt;()</c>.

@@ -1,11 +1,17 @@
-## [Unreleased]
+## [1.0.8] - 2026-11-30
 ### Added
 - `ClickToMoveController2D.ignoreClicksOverUI` (on by default): a click caught by UI (button, panel, the tutorial's dim layer) no longer moves the player. Uses the Toolkit's `UIPointer.IsOverUI`; world objects reached through a `Physics2DRaycaster` do not block.
-- Sample `Controller2DIAScene`: a two-step gameplay tutorial (Toolkit `TutorialCanvas`) on the isometric map — "tap the map to move" with the tapping hand in front of the player, then a highlighted `Chest` to tap — plus the `EventSystem` the scene lacked.
+- The 3D `PlayerController` implements `IMovementControl`, like every 2D mover: while disabled, movement and jump input are ignored and the lateral speed drops to zero; gravity still applies, the camera look stays active, and a key held through the freeze works again once re-enabled. `PlayerAnimation` follows the same gate, so a frozen player no longer walks in place.
+- Edit-mode test for the 3D `PlayerController` control gate (`MovementControlTests`).
+- Sample `Controller2DTutorialScene`: the isometric map and the click-to-move player with a one-step movement tutorial (Toolkit `TutorialCanvas`): "tap the map to move", the tapping hand in front of the player, no dim layer. It reuses the isometric NavMesh baked for `Controller2DIAScene` (`Controllre2DIAScene/NavMesh-NavMesh 3`).
 ### Changed
-- Requires the Toolkit version that ships `UIPointer`.
+- ⚠️ Click-to-move now ignores taps over UI by default (`ignoreClicksOverUI`). Untick it if a transparent full-screen UI with Raycast Target must let taps through to the map.
+- Requires `com.myunitypackage.toolkit` 1.0.11 (`UIPointer`).
+- `package.json`: clearer description, trailing space removed from the display name, stale `_fingerprint` field removed.
+### Fixed
+- 3D `PlayerController`: the lateral movement check read the vertical velocity instead of the forward one, so moving straight forward or backward was not detected (it drove the Walk/Run/Idle state and now `IsMoving`).
 ### Why
-- The click input reads the Input System directly and ignored the UI, so tapping a button also moved the player and a tutorial's dim layer could not freeze it.
+- The click input reads the Input System directly and ignored the UI, so tapping a button also moved the player and a tutorial's dim layer could not freeze it. The 3D player was the only controller that game code could not freeze generically.
 
 ## [1.0.7] - 2026-10-19
 ### Added

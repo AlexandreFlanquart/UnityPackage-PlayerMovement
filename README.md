@@ -18,9 +18,10 @@ All controllers expose a public control contract so game code can freeze/restore
 e.g. block movement during a dialogue — without knowing the concrete controller or
 reaching into its `Rigidbody2D` / `NavMeshAgent`.
 
-- **`IMovementControl`** (base, on `ClickToMoveController2D`, `PlayerController2D`,
+- **`IMovementControl`** (base, on the 3D `PlayerController`, `ClickToMoveController2D`, `PlayerController2D`,
   `IAController2D`, `WaypointMover2D`, `SplineMover2D`): `SetMovementEnabled(bool)`, `Stop()`,
-  `MovementEnabled`, `IsMoving`.
+  `MovementEnabled`, `IsMoving`. On the 3D `PlayerController`, a frozen player ignores movement and jump
+  (gravity still applies, the camera look stays active) and its `PlayerAnimation` stops walking in place.
 - **`IPlayerController2D : IMovementControl`** (on `ClickToMoveController2D`) adds the
   NavMesh commands `MoveTo`, `Warp`, `Pause`/`Resume`, and the `OnDestinationReached` event.
 
@@ -110,6 +111,8 @@ Component-complete prefabs still need scene-level setup:
    With **`ignoreClicksOverUI`** (on by default), a click caught by UI — a button, a panel, a tutorial's
    dim layer — does not move the player (needs an `EventSystem` in the scene; world objects reached
    through a `Physics2DRaycaster` do not block). Untick it only if your UI must let clicks through to the map.
+   **Sample**: `Samples~/Scenes/2D/Controller2DTutorialScene` adds a Toolkit movement tutorial ("tap the
+   map to move", tapping hand in front of the player) on top of the click-to-move player.
 4. **Sbire1 - Path**: place waypoint Transforms and assign them to its `points` array.
    Tick `startAtFirstPoint` to teleport the agent onto the first waypoint at start instead of walking there.
    **Sbire3 - RandomZone**: assign a `patrolZone` collider on the instance.

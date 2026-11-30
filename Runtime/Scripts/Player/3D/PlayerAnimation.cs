@@ -11,6 +11,7 @@ namespace MyUnityPackage.Controller
 
         private IPlayerMovement inputManager;
         private PlayerState playerState;
+        private IMovementControl movementControl;
 
         [Header("Animator Hash")]
         private static int inputXHash = Animator.StringToHash("InputX");
@@ -34,6 +35,7 @@ namespace MyUnityPackage.Controller
             playerState = GetComponent<PlayerState>();
             animator = GetComponent<Animator>();
             inputManager = GetComponent<IPlayerMovement>();
+            movementControl = GetComponent<PlayerController>();
 
             inputManager.OnMoveEvent += Move;
             playerState.OnStateChanged += OnStateChanged;
@@ -67,7 +69,9 @@ namespace MyUnityPackage.Controller
         {
 
 
-            Vector2 input = isSprinting ? moveInputValue * 1.5f : moveInputValue;
+            // A frozen player (IMovementControl disabled) must not keep walking in place on a held key.
+            Vector2 move = movementControl != null && !movementControl.MovementEnabled ? Vector2.zero : moveInputValue;
+            Vector2 input = isSprinting ? move * 1.5f : move;
             currentValue = Vector3.Lerp(currentValue, input, blendSpeed);
 
             animator.SetFloat(inputXHash, input.x);

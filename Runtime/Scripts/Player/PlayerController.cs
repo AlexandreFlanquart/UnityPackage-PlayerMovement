@@ -3,10 +3,16 @@ using UnityEngine;
 
 namespace MyUnityPackage.Controller
 {
+    /// <summary>
+    /// 3D first/third-person controller on a <see cref="CharacterController"/>: camera-relative movement,
+    /// custom gravity and drag, jump. Implements <see cref="IMovementControl"/> so game code can freeze it
+    /// (dialogue, cutscene, tutorial) like the 2D movers: while disabled, movement and jump input are
+    /// ignored and the lateral speed is zero, but gravity still applies and the camera look stays active.
+    /// </summary>
     [DefaultExecutionOrder(-1)]
     [RequireComponent(typeof(PlayerState))]
     [RequireComponent(typeof(PlayerAnimation))]
-    public class PlayerController : MonoBehaviour
+    public class PlayerController : MonoBehaviour, IMovementControl
     {
         [Header("Components")]
         [SerializeField] private Camera playerCamera;
@@ -49,7 +55,14 @@ namespace MyUnityPackage.Controller
         private Vector2 lookInputValue;    
         private bool isSprinting = false;
         private bool isWalking = false;
-      
+
+        private bool movementEnabled = true;
+        private bool stopRequested;
+
+        // Movement input actually applied: the raw input stays buffered while frozen (the Input System only
+        // sends value changes), so a key held through the freeze works again once movement is re-enabled.
+        private Vector2 EffectiveMoveInput => movementEnabled ? moveInputValue : Vector2.zero;
+
         void Awake()
         {
             inputManager = GetComponent<IPlayerMovement>();
@@ -92,7 +105,7 @@ namespace MyUnityPackage.Controller
             {
                 //Different state
                 bool canRun = CanRun();
-                bool isMovementInput = moveInputValue != Vector2.zero;
+                bool isMovementInput = EffectiveMoveInput != Vector2.zero;
                 bool isMovingLaterally = IsMovingLaterally();
                 bool isSprinting_ = isSprinting && isMovingLaterally;
                 bool isWalking_ = !canRun && isMovingLaterally ;
@@ -124,10 +137,20 @@ namespace MyUnityPackage.Controller
 
             Vector3 cameraForwardXZ = new Vector3(playerCamera.transform.forward.x,0,playerCamera.transform.forward.z).normalized;
             Vector3 cameraRightXZ =new Vector3(playerCamera.transform.right.x,0,playerCamera.transform.right.z).normalized;
-            Vector3 movementDirection = cameraRightXZ * moveInputValue.x + cameraForwardXZ * moveInputValue.y;
-        
+            Vector2 moveInput = EffectiveMoveInput;
+            Vector3 movementDirection = cameraRightXZ * moveInput.x + cameraForwardXZ * moveInput.y;
+
             Vector3 movementDelta = movementDirection * lateralAcceleration * Time.deltaTime;
-            Vector3 newVelocity = characterController.velocity + movementDelta;
+
+            // Frozen or stopped: start from no lateral speed instead of gliding on the last velocity.
+            Vector3 baseVelocity = characterController.velocity;
+            if (!movementEnabled || stopRequested)
+            {
+                baseVelocity.x = 0f;
+                baseVelocity.z = 0f;
+                stopRequested = false;
+            }
+            Vector3 newVelocity = baseVelocity + movementDelta;
 
             // Add drag to player
             float dragMagnitude = isGrounded ? drag : inAirDrag;
@@ -156,12 +179,39 @@ namespace MyUnityPackage.Controller
 
             return velocity;
         }
-        private bool CanRun() => moveInputValue.y >= Mathf.Abs(moveInputValue.x);
+        private bool CanRun() => EffectiveMoveInput.y >= Mathf.Abs(EffectiveMoveInput.x);
         private bool IsMovingLaterally()
         {
-            Vector3 lateralVelocity = new Vector3(characterController.velocity.x, 0,characterController.velocity.y);
+            Vector3 lateralVelocity = new Vector3(characterController.velocity.x, 0, characterController.velocity.z);
 
             return lateralVelocity.magnitude > movingThreshold;
+        }
+
+        // ---- IMovementControl -----------------------------------------
+
+        /// <inheritdoc />
+        public bool MovementEnabled => movementEnabled;
+
+        /// <inheritdoc />
+        public bool IsMoving => characterController != null && IsMovingLaterally();
+
+        /// <inheritdoc />
+        public void SetMovementEnabled(bool enabled)
+        {
+            if (movementEnabled == enabled)
+                return;
+
+            movementEnabled = enabled;
+
+            if (!enabled)
+                Stop();
+        }
+
+        /// <inheritdoc />
+        /// <remarks>Cancels the lateral speed on the next update; gravity and a held movement input still apply.</remarks>
+        public void Stop()
+        {
+            stopRequested = true;
         }
 #region GROUNDED_FUNCTION
         private bool IsGrounded()
@@ -212,6 +262,9 @@ namespace MyUnityPackage.Controller
         }
         void Jump()
         {
+            if (!movementEnabled)
+                return;
+
             if(playerState.IsGrounded())
             {
                 verticalVelocity += antiBump + (float)Math.Sqrt(jumpForce*3*gravity);
