@@ -1,4 +1,3 @@
-using MyUnityPackage.Toolkit;
 using UnityEngine;
 
 
@@ -52,8 +51,6 @@ namespace MyUnityPackage.Controller
 
         void OnStateChanged()
         {
-            MUPLogger.Info("Change state in animation");
-
             isSprinting = playerState.GetPlayerState() == EPlayerState.Sprint;
             isJumping = playerState.GetPlayerState() == EPlayerState.Jump;
             isFalling = playerState.GetPlayerState() == EPlayerState.Fall;

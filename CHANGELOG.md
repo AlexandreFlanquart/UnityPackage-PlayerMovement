@@ -1,3 +1,9 @@
+## [Unreleased]
+### Changed
+- Samples: `Controllre3DIAScene` renamed `Controller3DIAScene`, and the NavMesh data folder `Controllre2DIAScene/` renamed `Controller2DIAScene/` (GUIDs kept, the scenes still reference their NavMesh).
+### Removed
+- Console noise: `PlayerAnimation` no longer logs on every state change, and the sample `PlayerMovementInput` no longer logs every click.
+
 ## [1.0.8] - 2026-11-30
 ### Added
 - `ClickToMoveController2D.ignoreClicksOverUI` (on by default): a click caught by UI (button, panel, the tutorial's dim layer) no longer moves the player. Uses the Toolkit's `UIPointer.IsOverUI`; world objects reached through a `Physics2DRaycaster` do not block.

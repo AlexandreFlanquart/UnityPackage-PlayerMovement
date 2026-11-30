@@ -132,10 +132,7 @@ namespace MyUnityPackage.ControllerSample
                 return;
             }
 
-            Vector2 screenPos = pointer.position.ReadValue();
-            MUPLogger.Info($"Click input performed at screen pos {screenPos}.");
-
-            OnClickPressed?.Invoke(screenPos);
+            OnClickPressed?.Invoke(pointer.position.ReadValue());
         }
     }
 }
