@@ -64,5 +64,23 @@ namespace MyUnityPackage.Controller.EditorTests
             Assert.AreEqual(0.6f, IAController2D.BlockedArrivalTolerance(0.2f, 0.15f, 0.2f), 1e-5f);
             Assert.AreEqual(1.21f, IAController2D.BlockedArrivalTolerance(0f, 0.15f, 0.53f), 1e-5f);
         }
+
+        [Test]
+        public void Resume_WhileWalkingAPath_KeepsTheDestination()
+        {
+            Assert.IsFalse(IAController2D.NeedsNewDestinationOnResume(false, true));
+        }
+
+        [Test]
+        public void Resume_WhileWaitingAtAWaypoint_KeepsTheWait()
+        {
+            Assert.IsFalse(IAController2D.NeedsNewDestinationOnResume(true, false));
+        }
+
+        [Test]
+        public void Resume_WithNothingToResume_PicksANewDestination()
+        {
+            Assert.IsTrue(IAController2D.NeedsNewDestinationOnResume(false, false));
+        }
     }
 }

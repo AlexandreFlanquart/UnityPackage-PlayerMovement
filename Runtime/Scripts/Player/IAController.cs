@@ -428,16 +428,39 @@ namespace MyUnityPackage.Controller
             _movementEnabled = enabled;
 
             if (!enabled)
-                Stop();
-            else
-                // Resume patrolling; deferred so it works even if the agent is briefly off-mesh.
+            {
+                // Pause, not Stop(): keep the path, the wait timer and the current waypoint so the
+                // patrol carries on where it left off (a dialogue must not change the agent's route).
+                if (_agent != null && _agent.isOnNavMesh)
+                    _agent.isStopped = true;
+                return;
+            }
+
+            _stuckTimer = 0f;
+            if (_agent != null)
+            {
+                _lastPosition = transform.position;
+                if (_agent.isOnNavMesh)
+                    _agent.isStopped = false;
+            }
+
+            // Nothing to resume (stopped by Stop(), or never had a destination): pick one,
+            // deferred so it works even if the agent is briefly off-mesh.
+            if (NeedsNewDestinationOnResume(_waiting, _agent != null && (_agent.hasPath || _agent.pathPending)))
                 _needsDestination = true;
         }
 
         /// <summary>
+        /// Pure resume rule: an agent that was waiting at a waypoint or was walking a path resumes it;
+        /// only an agent with neither picks a new destination.
+        /// </summary>
+        internal static bool NeedsNewDestinationOnResume(bool waiting, bool hasPathOrPending)
+            => !waiting && !hasPathOrPending;
+
+        /// <summary>
         /// Interrupts the current path immediately. While movement stays enabled the agent
         /// resumes patrol after its normal wait; use <see cref="SetMovementEnabled"/> with
-        /// <c>false</c> for a durable freeze.
+        /// <c>false</c> for a durable freeze that keeps the current path.
         /// </summary>
         public void Stop()
         {
