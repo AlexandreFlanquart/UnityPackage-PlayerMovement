@@ -1,3 +1,12 @@
+## [Unreleased]
+### Added
+- `VisionCone2D.groundYScale` (1 by default): on an isometric ground (0.5 for 2:1) distance and angle are measured on the ground plane, so the cone is drawn as an ellipse.
+- `VisionCone2D.gaze` (zero by default): look direction that wins over the agent, meant to be keyed in animation clips so the cone follows a head turn.
+### Changed
+- A disabled `VisionCone2D` clears its mesh instead of leaving its last shape on screen.
+### Why
+- On isometric maps the circular cone saw too far up and down, and it could not follow a character looking somewhere else than where it walks.
+
 ## [1.0.8] - 2026-11-30
 ### Added
 - `ClickToMoveController2D.ignoreClicksOverUI` (on by default): a click caught by UI (button, panel, the tutorial's dim layer) no longer moves the player. Uses the Toolkit's `UIPointer.IsOverUI`; world objects reached through a `Physics2DRaycaster` do not block.

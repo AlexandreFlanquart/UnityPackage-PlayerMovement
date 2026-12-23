@@ -22,6 +22,8 @@ namespace MyUnityPackage.Controller
         [SerializeField, Min(3)] private int triangles = 30; 
         [Tooltip("Delay between raycasts in seconds. Longer delay = better performance but less responsive vision. Cached when the component is enabled; disable/enable to apply runtime changes.")]
         [SerializeField] private float delayBetweenRays = 0.1f;
+        [Tooltip("Vertical squash of the ground plane. 1 = top-down (circular cone), 0.5 = isometric 2:1: distance and angle are then measured on the ground and the cone is drawn as an ellipse.")]
+        [SerializeField, Range(0.1f, 1f)] private float groundYScale = 1f;
 
         [Header("Masks")]
         [Tooltip("Layers of obstacles that block vision (e.g. walls). They will block vision, but not set TargetVisible = true.")]
@@ -30,6 +32,8 @@ namespace MyUnityPackage.Controller
         [SerializeField] private LayerMask targetMask;  
 
         [Header("Facing (optional)")]
+        [Tooltip("Screen-space look direction. When not zero it wins over the agent. Key it in animation clips (child of the Animator) so the cone follows what the sprite looks at.")]
+        [SerializeField] private Vector2 gaze;
         [Tooltip("Optional NavMeshAgent to derive facing direction from its desired velocity. If null, uses local right as facing.")]
         [SerializeField] private NavMeshAgent agent;     
         [Tooltip("Ray origin (eyes). If null, uses this transform")]
@@ -80,6 +84,9 @@ namespace MyUnityPackage.Controller
                 LastSeenTarget = null;
                 OnTargetLost?.Invoke();
             }
+
+            // A disabled cone sees nothing: don't keep drawing its last shape.
+            if (_mesh != null) _mesh.Clear();
         }
 
        IEnumerator UpdatingVision()
@@ -115,6 +122,12 @@ namespace MyUnityPackage.Controller
 
         private void UpdateFacing()
         {
+            if (gaze.sqrMagnitude > 0.0001f)
+            {
+                _facing = gaze.normalized;
+                return;
+            }
+
             // 2D NavMesh: agent doesn't rotate, so we derive a facing direction from its desired velocity.
             if (agent != null)
             {
@@ -152,12 +165,18 @@ namespace MyUnityPackage.Controller
 
             int rayMask = obstacleMask | targetMask;
 
+            // Angle and distance are measured on the ground, then squashed back to the screen.
+            Vector2 groundFacing = new Vector2(_facing.x, _facing.y / groundYScale).normalized;
+
             for (int i = 0; i < rayCount; i++)
             {
                 float a = -half + step * i;
-                Vector2 dir = Rotate2D(_facing, a);
+                Vector2 ray = Rotate2D(groundFacing, a);
+                ray.y *= groundYScale;
+                float length = distance * ray.magnitude;
+                Vector2 dir = ray.normalized;
 
-                RaycastHit2D hit = Physics2D.Raycast(originWorld, dir, distance, rayMask);
+                RaycastHit2D hit = Physics2D.Raycast(originWorld, dir, length, rayMask);
 
                 Vector3 pointWorld;
                 if (hit.collider != null)
@@ -172,7 +191,7 @@ namespace MyUnityPackage.Controller
                 }
                 else
                 {
-                    pointWorld = originWorld + (Vector3)(dir * distance);
+                    pointWorld = originWorld + (Vector3)(dir * length);
                 }
 
                 Vector3 pointLocal = transform.InverseTransformPoint(pointWorld);
