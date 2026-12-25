@@ -10,6 +10,7 @@ namespace MyUnityPackage.Controller
     /// ignored and the lateral speed is zero, but gravity still applies and the camera look stays active.
     /// </summary>
     [DefaultExecutionOrder(-1)]
+    [RequireComponent(typeof(CharacterController))]
     [RequireComponent(typeof(PlayerState))]
     [RequireComponent(typeof(PlayerAnimation))]
     public class PlayerController : MonoBehaviour, IMovementControl
@@ -47,13 +48,13 @@ namespace MyUnityPackage.Controller
         public float lookLimitVertical = 89f;
 
         public float movingThreshold= 0.01f;
-        private Vector2 cameraRotation = Vector2.zero;
-        private Vector2 playerTargetRot;
+        private float cameraPitch;
   
         [Header("EventValue")]
         private Vector2 moveInputValue;    
         private Vector2 lookInputValue;    
-        private bool isSprinting = false;
+        private bool sprintHeld;            // input
+        private bool isSprinting = false;   // current state
         private bool isWalking = false;
 
         private bool movementEnabled = true;
@@ -76,29 +77,31 @@ namespace MyUnityPackage.Controller
             inputManager.OnJumpPressed += Jump;
             inputManager.OnMoveEvent += Move;
             inputManager.OnLookEvent += Look;
-            inputManager.OnSprintStarted += Sprint;
+            inputManager.OnSprintStarted += StartSprint;
+            inputManager.OnSprintCanceled += CancelSprint;
             playerState.OnStateChanged += StateChanged;
         }
         // Update is called once per frame
         void Update()
         {
-            isGrounded = IsGrounded();
+            // Airborne from the takeoff frame: ground drag and run speed would cut a sprint for the whole jump.
+            isGrounded = !jumpedLastFrame && IsGrounded();
             UpdateState();
             UpdateMovement();
         }
 
         private void UpdateState()
         {    
-            if((!isGrounded|| jumpedLastFrame) && characterController.velocity.y>0f)
+            // On the takeoff frame the controller has not moved up yet: the jump itself decides, not the velocity.
+            if(jumpedLastFrame || (!isGrounded && characterController.velocity.y>0f))
             {
                 playerState.SetPlayerState(EPlayerState.Jump);
                 jumpedLastFrame = false;
                 characterController.stepOffset = 0f;
             }
-            else if ((!isGrounded|| jumpedLastFrame) && characterController.velocity.y<=0f)
+            else if (!isGrounded)
             {
                 playerState.SetPlayerState(EPlayerState.Fall);
-                jumpedLastFrame = false;
                 characterController.stepOffset = 0f;
             }
             else
@@ -107,7 +110,7 @@ namespace MyUnityPackage.Controller
                 bool canRun = CanRun();
                 bool isMovementInput = EffectiveMoveInput != Vector2.zero;
                 bool isMovingLaterally = IsMovingLaterally();
-                bool isSprinting_ = isSprinting && isMovingLaterally;
+                bool isSprinting_ = sprintHeld && isMovingLaterally;
                 bool isWalking_ = !canRun && isMovingLaterally ;
 
                 EPlayerState lateralState = isWalking_ ? EPlayerState.Walk :
@@ -238,10 +241,8 @@ namespace MyUnityPackage.Controller
         
 
 #region EVENT_FUNCTION
-        void Sprint()
-        {
-           // isSprinting = value;
-        }
+        void StartSprint() => sprintHeld = true;
+        void CancelSprint() => sprintHeld = false;
         void Move(Vector2 value)
         {
             moveInputValue = value;
@@ -251,23 +252,23 @@ namespace MyUnityPackage.Controller
             lookInputValue = value;
 
 
-            cameraRotation.x += lookSenseHorizontal * lookInputValue.x;
-            cameraRotation.y = Mathf.Clamp(cameraRotation.y-lookSenseVertical * lookInputValue.y,-lookLimitVertical,lookLimitVertical);
-        
-            playerTargetRot.x += transform.eulerAngles.x+lookSenseHorizontal * lookInputValue.x;
-            transform.rotation = Quaternion.Euler(0,playerTargetRot.x,0);
+            // From the current rotation: a player placed or turned by game code keeps its heading.
+            float yaw = transform.eulerAngles.y + lookSenseHorizontal * lookInputValue.x;
+            cameraPitch = Mathf.Clamp(cameraPitch-lookSenseVertical * lookInputValue.y,-lookLimitVertical,lookLimitVertical);
 
-            playerCamera.transform.rotation = Quaternion.Euler(cameraRotation.y,cameraRotation.x,0);
+            transform.rotation = Quaternion.Euler(0,yaw,0);
+            playerCamera.transform.rotation = Quaternion.Euler(cameraPitch,yaw,0);
         
         }
         void Jump()
         {
-            if (!movementEnabled)
+            // Still subscribed while disabled: without this, every press would be stored for the re-enable.
+            if (!enabled || !movementEnabled)
                 return;
 
             if(playerState.IsGrounded())
             {
-                verticalVelocity += antiBump + (float)Math.Sqrt(jumpForce*3*gravity);
+                verticalVelocity = (float)Math.Sqrt(jumpForce*3*gravity);
                 jumpedLastFrame = true;
             }
         }

@@ -5,6 +5,7 @@ namespace MyUnityPackage.Controller
 {
     public class PlayerAnimation : MonoBehaviour
     {
+        [Tooltip("Animator to drive. Empty = the Animator on this GameObject.")]
         [SerializeField] private Animator animator;
         [SerializeField]private float blendSpeed = 0.02f;
 
@@ -32,7 +33,8 @@ namespace MyUnityPackage.Controller
         void Awake()
         {
             playerState = GetComponent<PlayerState>();
-            animator = GetComponent<Animator>();
+            if (animator == null)
+                animator = GetComponent<Animator>();
             inputManager = GetComponent<IPlayerMovement>();
             movementControl = GetComponent<PlayerController>();
 
