@@ -65,6 +65,12 @@ namespace MyUnityPackage.Controller
 
         private void OnDisable()
         {
+            // No longer listening: a key released meanwhile would be missed and move the player alone on re-enable.
+            moveInput = Vector2.zero;
+            sprintHeld = false;
+            crouchHeld = false;
+            Stop();
+
             if (input == null) return;
 
             // Unsubscribe from input events

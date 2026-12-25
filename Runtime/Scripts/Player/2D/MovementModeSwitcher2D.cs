@@ -54,6 +54,7 @@ namespace MyUnityPackage.Controller
         private Rigidbody2D _body;
         private IPlayerMovement _input;
         private MovementMode _currentMode;
+        private bool _awake;
         private bool _initialized;   // true once a mode has been applied (Start)
 
         // Common control surface of the currently active controller.
@@ -62,12 +63,12 @@ namespace MyUnityPackage.Controller
 
         private void Awake()
         {
+            _awake = true;
             _agent = GetComponent<NavMeshAgent>();
             _body = GetComponent<Rigidbody2D>();
             _input = GetComponent<IPlayerMovement>();
 
-            if (clickController == null) clickController = GetComponent<ClickToMoveController2D>();
-            if (directController == null) directController = GetComponent<PlayerController2D>();
+            ResolveControllers();
             if (agentAnimator == null) agentAnimator = GetComponentInChildren<IAAnimator2D>(true);
             if (directAnimator == null) directAnimator = GetComponentInChildren<PlayerAnimator2D>(true);
 
@@ -83,6 +84,12 @@ namespace MyUnityPackage.Controller
             }
         }
 
+        private void ResolveControllers()
+        {
+            if (clickController == null) clickController = GetComponent<ClickToMoveController2D>();
+            if (directController == null) directController = GetComponent<PlayerController2D>();
+        }
+
         private void OnEnable()
         {
             if (toggleOnJump && _input != null)
@@ -91,12 +98,17 @@ namespace MyUnityPackage.Controller
 
         private void OnDisable()
         {
-            if (toggleOnJump && _input != null)
+            // Whatever toggleOnJump says now: it may have changed since OnEnable.
+            if (_input != null)
                 _input.OnJumpPressed -= ToggleMode;
         }
 
         private void Start()
         {
+            // Game code already chose a mode since Awake.
+            if (_initialized)
+                return;
+
             // Enforce a coherent initial state whatever the prefab checkboxes say.
             if (!ApplyMode(initialMode) && initialMode == MovementMode.ClickToMove)
             {
@@ -114,10 +126,17 @@ namespace MyUnityPackage.Controller
         /// <summary>
         /// Switches to <paramref name="mode"/>. Returns false when the switch is refused
         /// (entering ClickToMove with no NavMesh within <see cref="maxSnapRadius"/>);
-        /// the current mode is then left untouched.
+        /// the current mode is then left untouched. Before Awake (inactive player), the mode is
+        /// only stored: Start applies it, with the same fallback to Direct as the initial mode.
         /// </summary>
         public bool SetMode(MovementMode mode)
         {
+            if (!_awake)
+            {
+                initialMode = _currentMode = mode;
+                return true;
+            }
+
             if (_initialized && mode == _currentMode)
                 return true;
 
@@ -127,7 +146,10 @@ namespace MyUnityPackage.Controller
         private bool ApplyMode(MovementMode mode)
         {
             // A frozen player (dialogue, cutscene...) must stay frozen across the switch.
-            bool keepMovementEnabled = !_initialized || ActiveControl == null || ActiveControl.MovementEnabled;
+            // Before the first mode, a freeze may sit on either controller (startWithMovementDisabled, game code).
+            bool keepMovementEnabled = _initialized
+                ? ActiveControl == null || ActiveControl.MovementEnabled
+                : (clickController == null || clickController.MovementEnabled) && (directController == null || directController.MovementEnabled);
 
             bool applied = mode == MovementMode.ClickToMove ? EnterClickToMove() : EnterDirect();
             if (!applied)
@@ -231,7 +253,11 @@ namespace MyUnityPackage.Controller
         public bool IsMoving => ActiveControl != null && ActiveControl.IsMoving;
 
         /// <inheritdoc />
-        public void SetMovementEnabled(bool enabled) => ActiveControl?.SetMovementEnabled(enabled);
+        public void SetMovementEnabled(bool enabled)
+        {
+            ResolveControllers(); // may be called before Awake, on an inactive player
+            ActiveControl?.SetMovementEnabled(enabled);
+        }
 
         /// <inheritdoc />
         public void Stop() => ActiveControl?.Stop();

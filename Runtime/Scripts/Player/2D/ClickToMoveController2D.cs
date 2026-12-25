@@ -34,7 +34,7 @@ namespace MyUnityPackage.Controller
         [Tooltip("Hold to move: minimum time between two destination updates, in seconds (avoids repathing every frame).")]
         [SerializeField, Min(0.02f)] private float holdRepathInterval = 0.15f;
         [Tooltip("Optional marker prefab shown at the destination of each player click, hidden on arrival, stop or freeze. " +
-                 "Instantiated once at start, outside the player's hierarchy so it does not follow the player.")]
+                 "Instantiated at start, outside the player's hierarchy so it does not follow the player.")]
         [SerializeField] private GameObject destinationMarkerPrefab;
 
         // Squared velocity below which the agent is considered idle (~0.01 units/s).
@@ -70,15 +70,22 @@ namespace MyUnityPackage.Controller
             agent.updateUpAxis = false;
             agent.angularSpeed = 0f;
 
-            movementEnabled = !startWithMovementDisabled;
+            // Never re-enable here: SetMovementEnabled(false) may have been called before Awake.
+            if (startWithMovementDisabled)
+                movementEnabled = false;
 
-            if (destinationMarkerPrefab != null)
-            {
-                // Not parented to the player: the marker stays where the player clicked.
-                destinationMarker = Instantiate(destinationMarkerPrefab);
-                destinationMarker.name = $"{destinationMarkerPrefab.name} ({name})";
-                destinationMarker.SetActive(false);
-            }
+            CreateMarker();
+        }
+
+        private void CreateMarker()
+        {
+            if (destinationMarkerPrefab == null)
+                return;
+
+            // Not parented to the player: the marker stays where the player clicked.
+            destinationMarker = Instantiate(destinationMarkerPrefab);
+            destinationMarker.name = $"{destinationMarkerPrefab.name} ({name})";
+            destinationMarker.SetActive(false);
         }
 
         private void OnDestroy()
@@ -104,6 +111,11 @@ namespace MyUnityPackage.Controller
         {
             HideMarker();
             holdActive = false;
+
+            // A deactivated agent loses its path: without this, the idle agent would count as arrived on reactivation.
+            // Only the component disabled: the agent keeps walking and its arrival is still reported.
+            if (!gameObject.activeInHierarchy)
+                hasActiveDestination = false;
 
             if (input == null) return;
 
@@ -176,6 +188,9 @@ namespace MyUnityPackage.Controller
 
         private void ShowMarker(Vector3 position)
         {
+            // Destroyed with the scene it was created in when the player outlives it.
+            if (destinationMarker == null)
+                CreateMarker();
             if (destinationMarker == null)
                 return;
 
@@ -236,6 +251,7 @@ namespace MyUnityPackage.Controller
 
             agent.isStopped = true;
             agent.ResetPath();
+            agent.velocity = Vector3.zero; // otherwise the agent brakes over its acceleration and glides
         }
 
         /// <inheritdoc />
@@ -277,8 +293,11 @@ namespace MyUnityPackage.Controller
         /// <inheritdoc />
         public void Pause()
         {
-            if (agent != null && agent.isOnNavMesh)
-                agent.isStopped = true;
+            if (agent == null || !agent.isOnNavMesh)
+                return;
+
+            agent.isStopped = true;
+            agent.velocity = Vector3.zero;
         }
 
         /// <inheritdoc />

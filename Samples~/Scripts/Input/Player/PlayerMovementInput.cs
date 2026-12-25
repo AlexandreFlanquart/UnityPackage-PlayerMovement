@@ -109,9 +109,10 @@ namespace MyUnityPackage.ControllerSample
         {
             // Sprint is also a button: we expose start and cancel,
             // and the consumer chooses hold/toggle behavior.
-            if (context.started || context.performed)
+            // A button raises started and performed on the same press: listening to both would undo a toggle.
+            if (context.started)
             {
-                MUPLogger.Info("Sprint started/performed.");
+                MUPLogger.Info("Sprint started.");
                 OnSprintStarted?.Invoke();
             }
             else if (context.canceled)
