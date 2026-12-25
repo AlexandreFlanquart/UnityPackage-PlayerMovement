@@ -5,8 +5,10 @@ UnityPackage-PlayerMovement is a Unity package that provides ready-to-use contro
 - First-person controller prefab
 - Third-person controller prefab
 - Switch prefab (first-person ↔ third-person)
-- Vehicle controller prefab
-- 2D controller prefab
+- 2D controller prefabs (direct, click-to-move, AI agents, path movers)
+
+> The vehicle scripts are obsolete: they still compile, with a warning, but have no sample anymore and will be
+> removed from this package.
 
 The package is designed to be modular: input is split into action maps and handled by dedicated scripts so you can swap/extend behaviors easily.
 
@@ -48,9 +50,21 @@ player.OnDestinationReached += () => { /* arrived */ };
 `SetMovementEnabled(false)` makes input inert and freezes the mover in place (no glide to
 the last clicked point); `SetMovementEnabled(true)` restores it. All calls are idempotent.
 `Stop()` clears the destination, whereas `Pause()`/`Resume()` keep it for resumption.
-Disabling the component with `enabled = false` keeps its previous behaviour (unsubscribes
-from input). If the main camera is created/replaced at runtime, call
+Prefer it to `enabled = false`, which cuts the input too but leaves a click-to-move player walking to its last
+click (`PlayerController2D` stops). If the main camera is created/replaced at runtime, call
 `ClickToMoveController2D.SetCamera(cam)` so clicks keep resolving.
+
+## 3D players
+Prefabs `FirstPersonController`, `ThirdPersonController` and `SwitchFiristToThirdPersonController` (sample scene
+`Samples~/Scenes/3D/ControllerScene`, where the switch prefab is the active one). Each one ships with its camera and
+needs one `PlayerInputManager` in the scene. The character is a placeholder capsule (`Body` + `Nose`) and the states of
+`Animations/3D/APlayer.controller` have no clip: the package ships no 3D character art. To use yours:
+1. Replace the `Body` and `Nose` children with your model.
+2. Set your model's `Avatar` on the root `Animator`. If the `Animator` sits on the model instead, remove the root one and
+   assign the model's to `PlayerAnimation.animator`.
+3. Duplicate `APlayer.controller` and fill its clips: `Run` (8 directions + idle at the center), `Sprint`, `Jump_Up` and
+   `FallingLoop`. `PlayerAnimation` drives `InputX`, `InputY`, `InputMagnitude`, `isGrounded`, `isJumping`, `isFalling`.
+4. Fit the `CharacterController` height, radius and center to your model.
 
 ## 3D AI patrol
 `IAController3D` is the 3D counterpart of `IAController2D`: same patrol logic (shared base `IAController`:
@@ -130,7 +144,7 @@ Component-complete prefabs still need scene-level setup:
 
    | Field | Effect |
    |---|---|
-   | `destinationMarkerPrefab` | Shown at the destination of each player click, hidden on arrival, `Stop`, freeze, `Warp` or a `MoveTo` by code. Instantiated once, outside the player's hierarchy. Sample: `Prefabs/2D/DestinationMarker` (pulsing ring). |
+   | `destinationMarkerPrefab` | Shown at the destination of each player click, hidden on arrival, `Stop`, freeze, `Warp` or a `MoveTo` by code. One instance, outside the player's hierarchy, created again if a scene change destroyed it. Sample: `Prefabs/2D/DestinationMarker` (pulsing ring). |
    | `followPointerWhileHeld` | Hold to move: while the click/touch stays down, the destination follows the pointer every `holdRepathInterval` seconds. Only a press that was a valid move starts it (not one on UI or off the NavMesh). Needs an input that raises `IPlayerMovement.OnClickHeld`. |
    | `startWithMovementDisabled` | Starts frozen: clicks are ignored until `SetMovementEnabled(true)` (e.g. once an intro or a tutorial shows). |
 

@@ -1,8 +1,8 @@
 {
   "name": "com.myunitypackage.controller",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "displayName": "UnityPackage - Controller",
-  "description": "Ready-to-use player, vehicle and AI controllers: 3D first/third person, vehicle, 2D direct and click-to-move, 2D NavMesh AI and NavMesh-free path movers. Players and AI agents can be frozen at runtime through IMovementControl.",
+  "description": "Ready-to-use player and AI controllers: 3D first/third person, 2D direct and click-to-move, 2D NavMesh AI and NavMesh-free path movers. Players and AI agents can be frozen at runtime through IMovementControl.",
   "unity": "6000.0",
   "dependencies":
   {

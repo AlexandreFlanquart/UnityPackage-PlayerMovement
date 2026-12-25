@@ -1,11 +1,31 @@
-## [Unreleased]
+## [1.0.9] - 2026-12-25
 ### Added
 - `VisionCone2D.groundYScale` (1 by default): on an isometric ground (0.5 for 2:1) distance and angle are measured on the ground plane, so the cone is drawn as an ellipse.
-- `VisionCone2D.gaze` (zero by default): look direction that wins over the agent, meant to be keyed in animation clips so the cone follows a head turn.
+- `VisionCone2D.gaze` (zero by default): look direction that wins over the agent, meant to be keyed in animation clips so the cone follows a head turn. Back to zero, the cone looks where the agent last walked.
+- Edit-mode tests for the 3D player input, the life cycle of the 2D players and the patrol resume.
 ### Changed
 - A disabled `VisionCone2D` clears its mesh instead of leaving its last shape on screen.
+- Freezing, stopping or pausing a NavMesh agent (`ClickToMoveController2D`, `IAController2D`, `IAController3D`) stops it on the spot, as documented. It used to brake over its last speed (0.8 unit at 3.5 u/s).
+- A disabled `PlayerController2D` stops and forgets the held keys. It used to keep its last velocity, and to walk alone once enabled again if the key was released meanwhile. A key still held counts again at its next change: to freeze a player, prefer `SetMovementEnabled(false)`, which keeps it.
+- 3D samples: the character is a placeholder capsule and `APlayer.controller` keeps its states and parameters without clips. See "3D players" in the README to plug your own model and animations.
+- 2D samples: the character, the bird and the three rectangular tiles are redrawn for the package, with the same sprite names, slicing and GUIDs. `CREDITS.md` lists the origin of the sample art.
+### Deprecated
+- ⚠️ The vehicle types (`VehicleController`, `WheelController`, `MotorSO`, `WheelSO`, ...) are `[Obsolete]`: they still work, using them raises a CS0618 warning, and they will be removed from this package.
+### Removed
+- Samples: the third-party character ("FREE Low Poly Human", Asset Store license) and the 3D animation clips, which this public repository may not redistribute. The samples go from 108 MB to 9 MB.
+- Samples: the vehicle scene, prefabs, sounds and scripts. A sample already imported in a project is not touched.
+- Samples: the `3frame_character_hair`, `_legs` and `_torso` sprites, used by no sample.
+### Fixed
+- Patrol agents: a freeze keeps the path instead of dropping it, so a dialogue no longer changes the route. An agent deactivated then reactivated goes on to the same waypoint instead of skipping it. In `Random` mode, `randomRadiusMin` is respected (hops could be much shorter), unless the patrol zone is too small for it.
+- `MovementModeSwitcher2D`: a `SetMode`, a `SetMovementEnabled(false)` or a `startWithMovementDisabled` that comes before its `Start`, or even its `Awake`, is no longer lost.
+- `ClickToMoveController2D`: a freeze asked before `Awake` is kept, deactivating the player on its way no longer raises `OnDestinationReached` on reactivation, and the marker comes back after a scene change destroyed it.
+- `VisionCone2D`: its mesh is destroyed with it (one mesh leaked per cone).
+- 3D `PlayerController`: sprint works (the input was ignored; hold the key), a jump pressed while the component is disabled is ignored (presses added up into one huge jump), the takeoff goes straight to the `Jump` state, and the first look keeps the heading given by the scene or by code.
+- 3D `PlayerAnimation`: an `animator` assigned in the inspector is no longer replaced by the one on the GameObject.
+- Sample `PlayerMovementInput`: sprint was raised twice per press, which cancelled the `Toggle` mode. A copy of this script in a project needs the same fix (`OnSprint`: react to `started` only).
+- Sample `FirstPersonController`: it had no camera assigned and threw at every frame.
 ### Why
-- On isometric maps the circular cone saw too far up and down, and it could not follow a character looking somewhere else than where it walks.
+- Game code that froze, disabled or teleported a mover at the wrong moment got a glide, a lost freeze or a false arrival, and the package shipped content it may not redistribute.
 
 ## [1.0.8] - 2026-11-30
 ### Added
