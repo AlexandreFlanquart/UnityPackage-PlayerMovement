@@ -54,6 +54,8 @@ namespace MyUnityPackage.Controller
 
         // Cached facing direction (world space), used to rotate the cone without rotating the agent.
         private Vector2 _facing = Vector2.right;
+        // Last heading of the agent, kept apart from the gaze so the cone returns to it when the gaze ends.
+        private Vector2 _agentFacing = Vector2.right;
 
         // Buffers to avoid allocations every frame.
         private Vector3[] _vertices;
@@ -89,6 +91,12 @@ namespace MyUnityPackage.Controller
             if (_mesh != null) _mesh.Clear();
         }
 
+        // Created in Awake: Unity does not destroy a mesh with its GameObject.
+        private void OnDestroy()
+        {
+            if (_mesh != null) Destroy(_mesh);
+        }
+
        IEnumerator UpdatingVision()
         {
             // Cached once per enable to avoid a per-iteration allocation.
@@ -122,12 +130,6 @@ namespace MyUnityPackage.Controller
 
         private void UpdateFacing()
         {
-            if (gaze.sqrMagnitude > 0.0001f)
-            {
-                _facing = gaze.normalized;
-                return;
-            }
-
             // 2D NavMesh: agent doesn't rotate, so we derive a facing direction from its desired velocity.
             if (agent != null)
             {
@@ -136,13 +138,15 @@ namespace MyUnityPackage.Controller
 
                 // Keep last direction if almost stopped (avoids jitter)
                 if (move.sqrMagnitude > 0.0001f)
-                    _facing = move.normalized;
-
-                return;
+                    _agentFacing = move.normalized;
             }
 
-            // Fallback if no agent provided: keep current local right as facing.
-            _facing = transform.right;
+            if (gaze.sqrMagnitude > 0.0001f)
+                _facing = gaze.normalized;
+            else if (agent != null)
+                _facing = _agentFacing;
+            else
+                _facing = transform.right; // no agent: current local right
         }
 
        private void BuildMesh()
