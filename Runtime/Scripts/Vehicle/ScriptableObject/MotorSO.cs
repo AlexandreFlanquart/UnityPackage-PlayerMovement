@@ -1,6 +1,7 @@
 using UnityEngine;
 
 [CreateAssetMenu(fileName = "MotorSO", menuName = "ScriptableObjects/MUPController/MotorSO")]
+[System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
 public class MotorSO : ScriptableObject
 {
     [Min(0f)]

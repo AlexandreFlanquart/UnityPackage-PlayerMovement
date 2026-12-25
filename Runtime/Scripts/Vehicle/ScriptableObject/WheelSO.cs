@@ -1,6 +1,7 @@
 using UnityEngine;
 
 [CreateAssetMenu(fileName = "WheelSO_", menuName = "ScriptableObjects/MUPController/WheelSO")]
+[System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
 public class WheelSO : ScriptableObject
 {
     public float mass;

@@ -2,6 +2,7 @@ using MyUnityPackage.Controller;
 using MyUnityPackage.Toolkit;
 using UnityEngine;
 
+[System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
 public class HeadlightHandler : MonoBehaviour
 {
 

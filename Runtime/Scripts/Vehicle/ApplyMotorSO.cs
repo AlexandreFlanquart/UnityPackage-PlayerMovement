@@ -3,6 +3,7 @@ using MyUnityPackage.Toolkit;
 using UnityEngine;
 
 [RequireComponent(typeof(VehicleController))]
+[System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
 public class ApplyMotorSO : MonoBehaviour
 {
 

@@ -4,6 +4,7 @@ using UnityEngine.UIElements;
 
 namespace MyUnityPackage.Controller
 {
+    [System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
     public class WheelController : MonoBehaviour
     {
         [SerializeField] public WheelCollider wheelCollider;

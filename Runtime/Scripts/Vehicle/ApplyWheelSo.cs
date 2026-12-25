@@ -4,6 +4,7 @@ using UnityEngine;
 
 
 [RequireComponent(typeof(VehicleController))]
+[System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
 public class ApplyWheelSo : MonoBehaviour
 {
     [SerializeField] WheelSO wheelSO;

@@ -4,6 +4,7 @@ using UnityEngine;
 
 namespace MyUnityPackage.Controller
 {
+    [System.Obsolete("Vehicles are no longer maintained and will be removed from this package.")]
     public interface IVehicleInput 
     {
         public Vector2 MovementInput { get; set; }
