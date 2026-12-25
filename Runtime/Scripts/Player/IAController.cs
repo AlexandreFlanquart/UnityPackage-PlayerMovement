@@ -87,6 +87,7 @@ namespace MyUnityPackage.Controller
 
         private int _index = -1;       // current waypoint index
         private int _dir = 1;          // pingpong direction
+        private bool _resumePoint;     // re-enabled mid-leg: the next destination is the current waypoint again
         private System.Predicate<int> _isValidPoint; // cached so path stepping does not allocate
 
         /// <summary>Sets up the agent for the plane the subclass works in (rotation, up axis).</summary>
@@ -116,6 +117,8 @@ namespace MyUnityPackage.Controller
 
         protected virtual void OnEnable()
         {
+            // A deactivated agent loses its path: head back to the waypoint it was walking to instead of skipping it.
+            _resumePoint = _index >= 0 && !_waiting;
             _waiting = false;
             _waitTimer = 0f;
             _stuckTimer = 0f;
@@ -290,7 +293,10 @@ namespace MyUnityPackage.Controller
 
             // Shared rules with the NavMesh-free movers: skips empty slots, and a ping-pong bounce on
             // an empty end never targets the point the agent already stands on.
-            _index = PathStepper.NextValidIndex(_index, points.Length, ToFollowMode(pathMode), ref _dir, _isValidPoint);
+            bool resume = _resumePoint && _index < points.Length && IsValidPoint(_index);
+            _resumePoint = false;
+            if (!resume)
+                _index = PathStepper.NextValidIndex(_index, points.Length, ToFollowMode(pathMode), ref _dir, _isValidPoint);
             if (_index < 0)
             {
                 _agent.ResetPath();
@@ -381,11 +387,15 @@ namespace MyUnityPackage.Controller
         {
             Vector3 origin = transform.position;
             int mask = _agent.areaMask;
+            float minHop = Mathf.Min(randomRadiusMin, randomRadiusMax);
 
             for (int i = 0; i < tries; i++)
             {
                 // Candidate = a potential destination (not validated yet)
                 Vector2 rnd = Random.insideUnitCircle * Random.Range(randomRadiusMin, randomRadiusMax);
+                // Last tries: any length, for a patrol zone smaller than the minimum radius.
+                if (i <= tries / 2)
+                    rnd = AtLeast(rnd, minHop);
                 Vector3 candidate = RandomCandidate(origin, rnd);
 
                 // Snap candidate onto NavMesh within sampleRadius
@@ -411,6 +421,10 @@ namespace MyUnityPackage.Controller
             _agent.ResetPath();
         }
 
+        /// <summary>Pure hop rule: <paramref name="offset"/> lengthened to <paramref name="minLength"/> when shorter.</summary>
+        internal static Vector2 AtLeast(Vector2 offset, float minLength) =>
+            offset.sqrMagnitude < minLength * minLength ? offset.normalized * minLength : offset;
+
         // ---- IMovementControl -----------------------------------------
 
         /// <inheritdoc />
@@ -432,7 +446,10 @@ namespace MyUnityPackage.Controller
                 // Pause, not Stop(): keep the path, the wait timer and the current waypoint so the
                 // patrol carries on where it left off (a dialogue must not change the agent's route).
                 if (_agent != null && _agent.isOnNavMesh)
+                {
                     _agent.isStopped = true;
+                    _agent.velocity = Vector3.zero; // otherwise the agent brakes over its acceleration and glides
+                }
                 return;
             }
 
@@ -474,6 +491,7 @@ namespace MyUnityPackage.Controller
 
             _agent.isStopped = true;
             _agent.ResetPath();
+            _agent.velocity = Vector3.zero;
         }
     }
 }
